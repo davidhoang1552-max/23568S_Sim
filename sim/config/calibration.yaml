@@ -1,0 +1,21 @@
+schema: 1
+note: Simulation-only calibration seeds. Unmeasured values are estimates; replace with measurements or real-robot logs later.
+timestep_s: 0.002
+seed: 23568
+field:
+  preset: fast_dev
+power:
+  drivetrain_watts_max: 55
+  total_watts_max: 88
+tires:
+  omni_longitudinal_mu: 0.9
+  omni_lateral_mu: 0.12
+  traction_longitudinal_mu: 0.95
+  traction_lateral_mu: 0.85
+  provenance: assumed
+motors:
+  torque_constant_nm_per_amp: 0.021
+  provenance: assumed
+sensors:
+  imu_heading_noise_deg: 0.15
+  provenance: assumed

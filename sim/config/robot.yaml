@@ -1,0 +1,56 @@
+schema: 1
+provenance:
+  note: Values are estimates unless marked verified or reported. See docs/ASSUMPTIONS.md.
+robot:
+  drivetrain:
+    motor_count: 4
+    motor_ports:
+      left: [-19, -20]
+      right: [15, 14]
+    motor_cartridge: green
+    motor_free_rpm: 200
+    drive_gear_teeth: 60
+    wheel_gear_teeth: 36
+    physical_wheel_rpm: 333.333333
+    code_configured_wheel_rpm: 360
+    wheel_diameter_in: 3.25
+    wheels_per_side: 3
+    omni_per_side: 2
+    traction_per_side: 1
+    provenance: reported
+  lift:
+    type: dr4b
+    motor_ports: [9, -10]
+    motor_count: 2
+    motor_cartridge: red
+    motor_free_rpm: 100
+    motor_gear_teeth: 12
+    arm_gear_teeth: 84
+    arm_rpm: 14.285714
+    provenance: reported
+  claw:
+    actuator: pneumatic
+    adi_port: H
+    has_intake: false
+    pivot_degrees: 180
+    grip: passive_spiky_wheels
+    provenance: reported
+  toggler:
+    motor_port: 2
+    motor_cartridge: red
+    location: rear
+    drive: chain
+    flips_field_toggles: true
+    provenance: reported
+  sensors:
+    imu_port: 7
+    optical_port: 1
+  autonomous_routines:
+    - goalRushRed
+    - goalRushRedV2
+    - goalRushBlue
+    - goalRushBlueV2
+    - programming_skills
+    - rushRedStraightV2
+    - rushBlueStraight
+    - rushBlueStraightV2

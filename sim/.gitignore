@@ -1,0 +1,11 @@
+.cache/
+.venv/
+.artifacts/
+bin/
+build/
+__pycache__/
+*.pyc
+*.pdb
+*.ilk
+*.obj
+.pytest_cache/

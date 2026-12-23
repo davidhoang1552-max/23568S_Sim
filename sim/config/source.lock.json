@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "robot": {
+    "url": "https://github.com/davidhoang1552-max/23568S_code.git",
+    "ref": "main",
+    "commit": "80eca52fdd3106940a4f0e40ef3005f880f16b24",
+    "pros_version": "4.1.1"
+  },
+  "ez_template": {
+    "url": "https://github.com/EZ-Robotics/EZ-Template.git",
+    "tag": "v3.2.2",
+    "commit": "de322910376b2d3ba152ca8ae744d071a86ded6b",
+    "cxx_standard": "gnu++20",
+    "vendored_path": "sim/vendor/EZ-Template"
+  },
+  "toolchain": {
+    "python": "3.13.7",
+    "msvc_toolset": "14.44.35207",
+    "standard": "c++20",
+    "golden_os": "Windows 11 Home 64-bit"
+  }
+}

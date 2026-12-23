@@ -1,0 +1,50 @@
+﻿{
+    "gate":  "milestone",
+    "pass":  true,
+    "checks":  [
+                   {
+                       "name":  "robot_pin",
+                       "pass":  true,
+                       "exit_code":  0
+                   },
+                   {
+                       "name":  "outside_sim",
+                       "pass":  true,
+                       "exit_code":  0
+                   },
+                   {
+                       "name":  "comment_policy",
+                       "pass":  true,
+                       "exit_code":  0
+                   },
+                   {
+                       "name":  "config_check",
+                       "pass":  true,
+                       "exit_code":  0
+                   },
+                   {
+                       "name":  "build_brain_clean",
+                       "pass":  true,
+                       "exit_code":  0
+                   },
+                   {
+                       "name":  "binary_hash",
+                       "pass":  true,
+                       "exit_code":  0
+                   },
+                   {
+                       "name":  "brain_determinism",
+                       "pass":  true,
+                       "exit_code":  0
+                   },
+                   {
+                       "name":  "unit_tests",
+                       "pass":  true,
+                       "exit_code":  0
+                   }
+               ],
+    "failed_check":  null,
+    "output_tail":  [
+
+                    ]
+}
