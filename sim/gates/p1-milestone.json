@@ -1,0 +1,60 @@
+{
+  "gate": "milestone",
+  "pass": true,
+  "checks": [
+    {
+      "name": "robot_pin",
+      "pass": true,
+      "exit_code": 0
+    },
+    {
+      "name": "outside_sim",
+      "pass": true,
+      "exit_code": 0
+    },
+    {
+      "name": "comment_policy",
+      "pass": true,
+      "exit_code": 0
+    },
+    {
+      "name": "config_check",
+      "pass": true,
+      "exit_code": 0
+    },
+    {
+      "name": "build_brain_clean",
+      "pass": true,
+      "exit_code": 0
+    },
+    {
+      "name": "binary_hash",
+      "pass": true,
+      "exit_code": 0
+    },
+    {
+      "name": "brain_determinism",
+      "pass": true,
+      "exit_code": 0
+    },
+    {
+      "name": "background_tasks_exit",
+      "pass": true,
+      "exit_code": 0
+    },
+    {
+      "name": "unit_tests",
+      "pass": true,
+      "exit_code": 0
+    }
+  ],
+  "failed_check": null,
+  "output_tail": [],
+  "artifacts": {
+    "sim_brain_exe_sha256": "7d27fead4a8924372726d3f51896a1ca7772801aed35f7a4f4234a308aa9e0bc",
+    "sim_sched_probe_exe_sha256": "c4e75b363dce97fb3e1f7d101dec31c3c5ed60769d598a43cd069a078cb3f3f9",
+    "determinism_log": "sim/.artifacts/runs/auto_run_1.jsonl"
+  },
+  "recorded_at": "2026-12-24",
+  "phase": "P1"
+}

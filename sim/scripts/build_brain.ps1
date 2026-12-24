@@ -92,6 +92,7 @@ if ($Duplicate) {
 
 $IncludeArgs = @(
     (Join-Path $Sim 'pros_mock\include'),
+    (Join-Path $Sim 'ipc'),
     (Join-Path $EzBuild 'include'),
     (Join-Path $EzBuild 'include\EZ-Template'),
     $ProsInclude
@@ -105,9 +106,31 @@ foreach ($Source in $Sources) {
 }
 $AllObjs = $Sources | ForEach-Object { '"' + $ObjFor[$_] + '"' }
 
+$ProbeSource = Join-Path $Sim 'tests\sched_probe.cpp'
+$ProbeObj = Join-Path $ObjDir 'sched_probe.obj'
+$ProbeExe = Join-Path $BuildDir 'sim_sched_probe.exe'
+$ProbeLink = 'link /nologo /Brepro /out:"' + $ProbeExe + '" "' + (Join-Path $ObjDir 'scheduler.obj') + '" "' + $ProbeObj + '"'
+$ProbeKeyFile = Join-Path $BuildDir 'sched_probe.key'
+$ProbeKey = (Get-FileHash -LiteralPath $ProbeSource -Algorithm SHA256).Hash.ToLowerInvariant()
+
+function Build-Probe {
+    $ProbeCmd = Join-Path $BuildDir 'probe.cmd'
+    $Cmd2 = "@echo off`r`ncall `"$Vcvars`" >nul`r`n$ClHead /Fo`"$ProbeObj`" `"$ProbeSource`"`r`nif errorlevel 1 exit /b %errorlevel%`r`n$ProbeLink`r`n"
+    Set-Content -LiteralPath $ProbeCmd -Value $Cmd2 -Encoding ascii
+    $ProbeOutput = & cmd.exe /d /s /c "`"$ProbeCmd`"" 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        $ProbeOutput | Select-Object -First 40 | ForEach-Object { Write-Host $_ }
+        throw "sim_sched_probe build failed with exit code $LASTEXITCODE"
+    }
+    if (-not (Test-Path -LiteralPath $ProbeExe)) {
+        throw "Probe build reported success but $ProbeExe is missing."
+    }
+    Set-Content -LiteralPath $ProbeKeyFile -Value $ProbeKey -Encoding ascii
+}
+
 $InputFiles = @()
 $InputFiles += $Sources
-foreach ($Dir in @((Join-Path $Sim 'pros_mock\include'), $ProsInclude, (Join-Path $EzBuild 'include'))) {
+foreach ($Dir in @((Join-Path $Sim 'pros_mock\include'), (Join-Path $Sim 'ipc'), $ProsInclude, (Join-Path $EzBuild 'include'))) {
     $InputFiles += Get-ChildItem -LiteralPath $Dir -File -Recurse | Where-Object { $_.Extension -in '.h', '.hpp', '.hh', '.hxx', '.inl', '.inc' } | ForEach-Object { $_.FullName }
 }
 $InputFiles = $InputFiles | Sort-Object -Unique
@@ -181,10 +204,18 @@ if ($FullBuild) {
 }
 
 if ($CompileList.Count -eq 0 -and -not $FullBuild) {
+    $ProbeStale = -not (Test-Path -LiteralPath $ProbeExe) -or -not (Test-Path -LiteralPath $ProbeKeyFile) -or (Get-Content -LiteralPath $ProbeKeyFile -Raw).Trim() -ne $ProbeKey
+    if ($ProbeStale) {
+        Build-Probe
+    }
+    $ProbeHash = (Get-FileHash -LiteralPath $ProbeExe -Algorithm SHA256).Hash.ToLowerInvariant()
+    Set-Content -LiteralPath (Join-Path $BuildDir 'sim_sched_probe.sha256') -Value $ProbeHash -Encoding ascii
     $Hash = (Get-FileHash -LiteralPath $Exe -Algorithm SHA256).Hash.ToLowerInvariant()
     Set-Content -LiteralPath (Join-Path $BuildDir 'sim_brain.sha256') -Value $Hash -Encoding ascii
     Write-Output "sim_brain=$Exe"
     Write-Output "sha256=$Hash"
+    Write-Output "probe=$ProbeExe"
+    Write-Output "probe_sha256=$ProbeHash"
     Write-Output "sources=$($Sources.Count)"
     Write-Output 'compiled=0'
     exit 0
@@ -204,6 +235,8 @@ if ($Exit -ne 0) {
     Write-Error "sim_brain build failed with exit code $Exit. Full log: $LogFile"
 }
 
+Build-Probe
+
 if (-not (Test-Path -LiteralPath $Exe)) {
     throw "Build reported success but $Exe is missing."
 }
@@ -217,8 +250,12 @@ foreach ($Source in $Sources) {
 Set-Content -LiteralPath $ManifestFile -Value $ManifestText -Encoding ascii -NoNewline
 $Hash = (Get-FileHash -LiteralPath $Exe -Algorithm SHA256).Hash.ToLowerInvariant()
 Set-Content -LiteralPath (Join-Path $BuildDir 'sim_brain.sha256') -Value $Hash -Encoding ascii
+$ProbeHash = (Get-FileHash -LiteralPath $ProbeExe -Algorithm SHA256).Hash.ToLowerInvariant()
+Set-Content -LiteralPath (Join-Path $BuildDir 'sim_sched_probe.sha256') -Value $ProbeHash -Encoding ascii
 Write-Output "sim_brain=$Exe"
 Write-Output "sha256=$Hash"
+Write-Output "probe=$ProbeExe"
+Write-Output "probe_sha256=$ProbeHash"
 Write-Output "sources=$($Sources.Count)"
 Write-Output "compiled=$($CompileList.Count)"
 Write-Output "full=$FullBuild"

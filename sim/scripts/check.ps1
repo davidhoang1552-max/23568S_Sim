@@ -82,6 +82,21 @@ $HygieneChecks = @(
     }
 )
 
+$ProbeExe = Join-Path $Sim 'build\brain\sim_sched_probe.exe'
+$RunLog = Join-Path $Sim '.artifacts\runs'
+
+function Invoke-Session {
+    param([string]$Name, [switch]$Autonomous, [int]$DurationMs = 3000)
+    $log = Join-Path $RunLog "$Name.jsonl"
+    New-Item -ItemType Directory -Force -Path $RunLog | Out-Null
+    $sessionArgs = @((Join-Path $Sim 'host\session.py'), '--duration-ms', $DurationMs, '--log', $log)
+    if ($Autonomous) { $sessionArgs += '--autonomous' }
+    $output = & $VenvPython @sessionArgs
+    Assert-Exit "session $Name"
+    Write-Host ($output -join '; ')
+    return $log
+}
+
 $FastChecks = @(
     @{
         Name = 'build_brain'
@@ -91,18 +106,35 @@ $FastChecks = @(
         }
     },
     @{
-        Name = 'brain_smoke'
+        Name = 'scheduler_probe'
         Action = {
-            if (-not (Test-Path -LiteralPath $Exe)) {
-                throw "missing $Exe"
+            if (-not (Test-Path -LiteralPath $ProbeExe)) {
+                throw "missing $ProbeExe"
             }
-            $output = @(& $Exe)
-            Assert-Exit 'sim_brain smoke'
-            $text = ($output | Out-String).Trim()
-            if (-not $text) {
-                throw 'sim_brain produced no output'
+            foreach ($scenario in @('order', 'periodic', 'background', 'suspend')) {
+                $output = @(& $ProbeExe $scenario)
+                Assert-Exit "probe $scenario"
+                if (-not (($output | Out-String).Contains("probe=$scenario ok"))) {
+                    throw "probe $scenario did not report ok"
+                }
             }
-            Write-Output "smoke=$text"
+            $output = @(& $ProbeExe 'runaway')
+            if ($LASTEXITCODE -ne 3) {
+                throw "probe runaway expected exit 3, got $LASTEXITCODE"
+            }
+            $global:LASTEXITCODE = 0
+            Write-Output 'probe=5 scenarios ok'
+        }
+    },
+    @{
+        Name = 'host_opcontrol'
+        Action = {
+            $log = Invoke-Session -Name 'opcontrol' -DurationMs 1000
+            $lines = @(Get-Content -LiteralPath $log)
+            if ($lines.Count -lt 50) {
+                throw "opcontrol session produced only $($lines.Count) states"
+            }
+            Write-Output "states=$($lines.Count)"
         }
     },
     @{
@@ -136,6 +168,14 @@ $TaskChecks = @(
             if ($actual -ne $recorded) {
                 throw "binary hash mismatch recorded=$recorded actual=$actual"
             }
+            $probeHashFile = Join-Path $Sim 'build\brain\sim_sched_probe.sha256'
+            if (Test-Path -LiteralPath $probeHashFile) {
+                $probeRecorded = (Get-Content -LiteralPath $probeHashFile -Raw).Trim().ToLowerInvariant()
+                $probeActual = (Get-FileHash -LiteralPath $ProbeExe -Algorithm SHA256).Hash.ToLowerInvariant()
+                if ($probeActual -ne $probeRecorded) {
+                    throw "probe hash mismatch recorded=$probeRecorded actual=$probeActual"
+                }
+            }
             Write-Output "sha256=$actual"
         }
     },
@@ -144,16 +184,27 @@ $TaskChecks = @(
         Action = {
             $baseline = $null
             for ($i = 1; $i -le 3; $i++) {
-                $output = @(& $Exe)
-                Assert-Exit "sim_brain run $i"
-                $text = ($output | Out-String).Trim()
+                $log = Invoke-Session -Name "auto_run_$i" -Autonomous -DurationMs 5000
+                $text = (Get-Content -LiteralPath $log -Raw)
                 if ($null -eq $baseline) {
                     $baseline = $text
                 } elseif ($text -ne $baseline) {
-                    throw "sim_brain output differs on run $i"
+                    throw "autonomous session command log differs on run $i"
                 }
             }
-            Write-Output "runs=3 identical=$($baseline -replace '\s+', ' ')"
+            $lines = @(Get-Content -LiteralPath (Join-Path $RunLog 'auto_run_1.jsonl'))
+            Write-Output "runs=3 identical states=$($lines.Count)"
+        }
+    },
+    @{
+        Name = 'background_tasks_exit'
+        Action = {
+            $log = Invoke-Session -Name 'opcontrol' -DurationMs 1500
+            $lines = @(Get-Content -LiteralPath $log)
+            if ($lines.Count -lt 100) {
+                throw "opcontrol session produced only $($lines.Count) states"
+            }
+            Write-Output "states=$($lines.Count) clean_exit=yes"
         }
     },
     @{
