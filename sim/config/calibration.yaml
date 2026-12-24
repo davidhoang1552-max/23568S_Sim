@@ -14,9 +14,9 @@ tires:
   traction_lateral_mu: 0.85
   provenance: assumed
 motors:
-  torque_constant_nm_per_amp: 0.4
+  torque_constant_nm_per_amp: 0.191
   provenance: assumed
-  note: revised 2026-12-24; V5-class 11W motor kt from ~2.1 Nm stall at ~4-5 A (was 0.021, which left the stand-in ~20x underpowered)
+  note: rotor-side kt of an 11W motor with a blue 600 rpm base (12 V / 62.8 rad/s); ratios in world.py now model the full motor->joint reduction (drive 36:60 external, lift/toggler red cartridge 6:1 internal + external). All robot motors are 11W per subsystems.hpp (red cartridges on lift/toggle); no 5.5W motors on this robot.
 sensors:
   imu_heading_noise_deg: 0.15
   provenance: assumed

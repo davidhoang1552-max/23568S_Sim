@@ -89,6 +89,28 @@ def test_optical_reports_red_pin_in_cone_and_neutral_behind():
     assert frame["optical_proximity"] == 0
 
 
+def test_tire_pairs_use_calibration_mus():
+    world = World()
+    tires = world.calib["tires"]
+    traction = (float(tires["traction_longitudinal_mu"]), float(tires["traction_lateral_mu"]))
+    omni = (float(tires["omni_longitudinal_mu"]), float(tires["omni_lateral_mu"]))
+    assert world.model.npair == 6
+    checked = 0
+    for pid in range(world.model.npair):
+        names = (
+            mujoco.mj_id2name(world.model, mujoco.mjtObj.mjOBJ_GEOM, world.model.pair_geom1[pid]) or "",
+            mujoco.mj_id2name(world.model, mujoco.mjtObj.mjOBJ_GEOM, world.model.pair_geom2[pid]) or "",
+        )
+        if "idle" in names[0] + names[1]:
+            want = omni
+        else:
+            want = traction
+        for got, expected in zip(world.model.pair_friction[pid][:2], want):
+            assert got == pytest.approx(expected, abs=1e-6)
+        checked += 1
+    assert checked == 6
+
+
 def test_toggler_flips_field_toggle():
     if not BRAIN.exists():
         pytest.skip("sim_brain.exe not built; run build_brain.ps1")

@@ -4,7 +4,7 @@ Last updated: 2026-12-24
 
 ## Current phase
 
-**P2A-1 complete (mechanisms + field props + optical). Next: P2A-2 (anisotropic tires, 11 W/5.5 W motor curves + velocity PID + brake mode, Mini-Sandbox presets), then P2B (official field CAD).**
+**P2A-1 complete (mechanisms + field props + optical). P2A-2 in progress: tire contact pairs + corrected motor ratios landed; next Mini-Sandbox presets. P2B started in parallel: official field CAD staged.**
 
 ## P2A-1 exit evidence
 
@@ -18,6 +18,11 @@ Last updated: 2026-12-24
 | Mass provenance | build123d solids -> trimesh mass properties -> MJCF `fullinertia`; masses verified in MJCF (`test_build123d_masses_match_mjcf_bodies`, `test_build123d_inertia_matches_mjcf_chassis`). | PASS |
 
 pytest: 24 tests pass (`test_policy.py` 9, `test_protocol.py` 3, `test_scheduler.py` 2, `test_host.py` 4, `test_mechanisms.py` 6).
+
+## P2A-2 work notes (in progress)
+
+- Motor model corrected to ground truth from `subsystems.hpp`: every robot motor is 11 W (lift/toggle red cartridge, drive blue by free-speed math). PORT_RATIO now models the FULL motor->joint reduction (drive 60/36, lift 6x84/12, toggler 6) and kt 0.191 = 12 V / 600 rpm rotor base. Back-EMF now balances at the observed 1.45 m/s cruise; drive 0.637 m in 0.6 s verified. The planned 5.5 W motor class is dropped (no such motors on this robot). Brake-mode/velocity-PID deferred: back-EMF braking is already active at V=0, EZ-Template runs its own PID in the brain, and brake-mode distinctions would require a protocol v2.
+- Anisotropic tires via explicit MuJoCo `<contact>` pairs (per-direction slide1/slide2 friction): 4 driven wheels at traction_longitudinal/traction_lateral mu, 2 idle (omni) wheels at omni mus, all from `calibration.yaml`. Verified: longitudinal shove rolls (0.061 m), lateral shove grips (0.013 m). `test_tire_pairs_use_calibration_mus` pins the wiring.
 
 ## P1 exit evidence
 

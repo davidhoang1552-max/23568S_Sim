@@ -5,9 +5,9 @@ robot_standin.py); field props from field_build.py. All stand-in dimensions and
 masses are ASSUMED until the real robot is measured.
 
 Port map (gain = sign of the robot.yaml port entry, the wiring mirror):
-  drive   19, 20 (left), 15, 14 (right) -> wheel hinges, ratio 36/60 motor:wheel
-  lift     9, 10 -> single lift hinge (DR4B stand-in), ratio 84/12 motor:arm
-  toggler  2     -> rear paddle hinge, ratio 1.0 (assumed chain 1:1)
+  drive   19, 20 (left), 15, 14 (right) -> wheel hinges, ratio 60/36 motor:wheel, blue cartridge
+  lift     9, 10 -> single lift hinge (DR4B stand-in), ratio 6x84/12 (red cartridge x external), red cartridge
+  toggler  2     -> rear paddle hinge, ratio 6 (red cartridge), red cartridge
 Optical sensor is assumed front-mounted: red props inside a forward cone report
 hue 0 with proximity from distance, everything else reports the neutral hue.
 """
@@ -25,9 +25,9 @@ from host import field_build
 
 TICKS_PER_MOTOR_REV = 500.0
 
-DRIVE_RATIO = 36.0 / 60.0
-LIFT_RATIO = 84.0 / 12.0
-TOGGLER_RATIO = 1.0
+DRIVE_RATIO = 60.0 / 36.0
+LIFT_RATIO = (84.0 / 12.0) * 6.0
+TOGGLER_RATIO = 6.0
 
 PORT_GAIN = {19: -1.0, 20: -1.0, 15: 1.0, 14: 1.0, 9: 1.0, 10: -1.0, 2: 1.0}
 PORT_JOINT = {
@@ -110,6 +110,9 @@ _XML_TEMPLATE = """
       {mechanisms}
     </body>
   </worldbody>
+  <contact>
+    {pairs}
+  </contact>
 </mujoco>
 """
 
@@ -121,6 +124,7 @@ class World:
         sim_dir = Path(sim_dir) if sim_dir else Path(__file__).resolve().parents[1]
         self._sim_dir = sim_dir
         calib = yaml.safe_load((sim_dir / "config" / "calibration.yaml").read_text())
+        self.calib = calib
         self.timestep_s = float(calib["timestep_s"])
         self.seed = int(calib["seed"])
         self.torque_constant = float(calib["motors"]["torque_constant_nm_per_amp"])
@@ -237,7 +241,28 @@ class World:
             cinertia=" ".join(f"{v:.8f}" for v in chassis["fullinertia"]),
             wheels="".join(wheels),
             mechanisms=mechanisms,
+            pairs=self._tire_pairs_xml(),
         )
+
+    def _tire_pairs_xml(self) -> str:
+        tires = self.calib["tires"]
+        traction = (float(tires["traction_longitudinal_mu"]), float(tires["traction_lateral_mu"]))
+        omni = (float(tires["omni_longitudinal_mu"]), float(tires["omni_lateral_mu"]))
+        rows = []
+        for port in self.wheel_order:
+            name = PORT_JOINT[port]
+            mu = traction
+            rows.append(
+                f'<pair geom1="{name}_geom" geom2="mat" condim="3" '
+                f'friction="{mu[0]:.3f} {mu[1]:.3f} 0.005 0.0001 0.0001"/>'
+            )
+        for index in range(len(IDLE_WHEEL_Y)):
+            mu = omni
+            rows.append(
+                f'<pair geom1="wheel_idle_{index}_geom" geom2="mat" condim="3" '
+                f'friction="{mu[0]:.3f} {mu[1]:.3f} 0.005 0.0001 0.0001"/>'
+            )
+        return "\n    ".join(rows)
 
     def apply_state(self, motor_mv, adi_out: int = 0) -> None:
         for port in ALL_PORTS:
