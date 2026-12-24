@@ -163,7 +163,7 @@ def run_session(
                 if states > max_states:
                     end_reason = "max_states"
                     break
-                world.apply_state(state.motor_mv)
+                world.apply_state(state.motor_mv, state.adi_out)
                 target = max(int(state.next_wake_ms), now_ms + 1)
                 world.step_to(target)
                 now_ms = target

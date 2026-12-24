@@ -14,8 +14,9 @@ tires:
   traction_lateral_mu: 0.85
   provenance: assumed
 motors:
-  torque_constant_nm_per_amp: 0.021
+  torque_constant_nm_per_amp: 0.4
   provenance: assumed
+  note: revised 2026-12-24; V5-class 11W motor kt from ~2.1 Nm stall at ~4-5 A (was 0.021, which left the stand-in ~20x underpowered)
 sensors:
   imu_heading_noise_deg: 0.15
   provenance: assumed

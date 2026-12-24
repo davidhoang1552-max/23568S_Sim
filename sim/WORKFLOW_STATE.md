@@ -1,20 +1,33 @@
-# Workflow State
+﻿# Workflow State
 
 Last updated: 2026-12-24
 
 ## Current phase
 
-**P1 complete. Next: P2A (field model: walls, goals, optical zones; CAD stand-in geometry).**
+**P2A-1 complete (mechanisms + field props + optical). Next: P2A-2 (anisotropic tires, 11 W/5.5 W motor curves + velocity PID + brake mode, Mini-Sandbox presets), then P2B (official field CAD).**
+
+## P2A-1 exit evidence
+
+| Exit criterion | Evidence | Result |
+|---|---|---|
+| Robot drives / slips / drifts plausibly | `sim/host/world.py` 6-wheel stand-in (build123d solids -> trimesh inertia): forward 1.29-1.36 m/s (physical free speed 1.44), reverse reaches the Toggle at x -0.36 after chassis clearance fix (box height 0.12 -> 0.08, `CHASSIS_HALF_H` derived from `robot_standin.CHASSIS_SIZE`). | PASS |
+| Claw grips / releases Pins | Front-entry gripper: fixed jaw (arm-local x 0.36) + hinged finger, CLOSE=0.0 / OPEN=+1.2, kp 2.5 kd 0.06. Pin1 gripped at spawn, carried to 45 cm, released and dropped. `test_claw_grips_carries_and_releases_pin`. | PASS |
+| Toggler flips a Toggle | Field paddle re-hinged as domino at its far bottom edge (z=0, was bottom-hinged at z 0.02 which jammed at -0.13 rad: far corner hit the mat). L2 -> port 2 push flips to -1.47 and frictionloss 0.25 holds it (-1.40 final). `test_toggler_flips_field_toggle`. | PASS |
+| Lift stalls within limits | Lift hinge range 0..1.6 rad (`angle="radian"`), stall at limit with |current| <= 2.5 A cap (55 W/88 W power caps in `calibration.yaml`, kt rebaselined 0.021 -> 0.4). `test_lift_stalls_at_upper_limit_within_current_cap`. | PASS |
+| Optical red / neutral | Front cone (cos 0.90, 0.6 m) reports hue 0 + proximity for red Pin; neutral 120 behind. Thresholds match robot `autons.cpp` (redDetected hue <= 20 / >= 340). `test_optical_reports_red_pin_in_cone_and_neutral_behind`. | PASS |
+| Mass provenance | build123d solids -> trimesh mass properties -> MJCF `fullinertia`; masses verified in MJCF (`test_build123d_masses_match_mjcf_bodies`, `test_build123d_inertia_matches_mjcf_chassis`). | PASS |
+
+pytest: 24 tests pass (`test_policy.py` 9, `test_protocol.py` 3, `test_scheduler.py` 2, `test_host.py` 4, `test_mechanisms.py` 6).
 
 ## P1 exit evidence
 
 | Exit criterion | Evidence | Result |
 |---|---|---|
 | Deterministic scheduler | `sim/pros_mock/src/scheduler.cpp`: Win32 fibers, lifecycle task id 0, stable task-ID round-robin, park/yield/suspend, 100k dispatch budget per pump, wake promotion on `pump()`. Probe `sim/build/brain/sim_sched_probe.exe` passes 5 scenarios (`order`, `periodic`, `background`, `suspend` exit 0; `runaway` exit 3). | PASS |
-| Binary IPC lock-step | `sim/ipc/protocol.{hpp,py}` v1 (Hello 16 / Welcome 16 / State 120 / Frame 688, little-endian packed, size-asserted both sides). Brain `sim/brain/sim_brain.cpp` + `ipc_socket.cpp`: Winsock client, TCP_NODELAY, HELLO/WELCOME validation, FRAME→apply→pump→STATE loop, RUN_END/DONE exit 0, budget exit 3. | PASS |
+| Binary IPC lock-step | `sim/ipc/protocol.{hpp,py}` v1 (Hello 16 / Welcome 16 / State 120 / Frame 688, little-endian packed, size-asserted both sides). Brain `sim/brain/sim_brain.cpp` + `ipc_socket.cpp`: Winsock client, TCP_NODELAY, HELLO/WELCOME validation, FRAMEâ†’applyâ†’pumpâ†’STATE loop, RUN_END/DONE exit 0, budget exit 3. | PASS |
 | Fresh-process host | `sim/host/session.py`: ephemeral-port listener, spawns fresh `sim_brain.exe` per run, handshake, lock-step loop, MuJoCo world stepping to `next_wake_ms`, per-state JSONL command log. | PASS |
-| Box robot on a plane | `sim/host/world.py`: 4-wheel box bot (ports 19/20 left reversed gain, 15/14 right), kt/I/R motor model with 55 W drivetrain cap, encoder ticks at 500/motor-shaft-rev, IMU heading (clockwise-positive, 0.15° seeded noise), neutral optical. Keyboard-driven drive verified: 0.77 m in 3 s at full stick. | PASS |
-| Keyboard opcontrol | `run_session(inputs_fn=...)` / `--keyboard`: WASD→left-Y/right-X, I/K→R1/R2 (lift), J/L→L1/L2 (claw/toggler). | PASS |
+| Box robot on a plane | `sim/host/world.py`: 4-wheel box bot (ports 19/20 left reversed gain, 15/14 right), kt/I/R motor model with 55 W drivetrain cap, encoder ticks at 500/motor-shaft-rev, IMU heading (clockwise-positive, 0.15Â° seeded noise), neutral optical. Keyboard-driven drive verified: 0.77 m in 3 s at full stick. | PASS |
+| Keyboard opcontrol | `run_session(inputs_fn=...)` / `--keyboard`: WASDâ†’left-Y/right-X, I/Kâ†’R1/R2 (lift), J/Lâ†’L1/L2 (claw/toggler). | PASS |
 | Clean autonomous exit | Autonomous session (goalRushRed, deterministic optical wait): `autonomous()` never returns (waits on red hue, P2 field work), host RUN_END at cap, brain exit 0 without joining detached tasks (screen, lift, ez_auto). | PASS |
 | Three fresh runs identical | `check.ps1 -Gate task` check `brain_determinism`: 3 fresh host processes, 5000 ms autonomous, byte-identical JSONL command logs (timestamps + motor mV + ADI). | PASS |
 
@@ -50,19 +63,18 @@ pytest: 18 tests pass (`test_policy.py` 9, `test_protocol.py` 3, `test_scheduler
 
 Documented in `sim/docs/VENDOR_PATCHES.md`. Three text substitutions are applied only to ignored copies under `sim/.cache/pros-include` and `sim/.cache/ez-build`: weak `lcd_print` and `lvgl_init` header stubs become `inline` (MSVC LNK2005), and EZ `case TURN ... TURN_TO_POINT:` becomes two labels (GNU case-range extension). Remaining compile warning: upstream `printf` format mismatch at `exit_conditions.cpp:399` only.
 
-Known MSVC interactions (sim-authored code only): Winsock headers must never be included in the same translation unit as PROS headers (simple-name macros `UP/DOWN/LEFT/RIGHT/ERROR` collide with PROS enums) — hence `sim/brain/ipc_socket.cpp` isolates Winsock; `NOMINMAX` required before `windows.h`.
+Known MSVC interactions (sim-authored code only): Winsock headers must never be included in the same translation unit as PROS headers (simple-name macros `UP/DOWN/LEFT/RIGHT/ERROR` collide with PROS enums) â€” hence `sim/brain/ipc_socket.cpp` isolates Winsock; `NOMINMAX` required before `windows.h`.
 
 Incremental build cache: `sim/build/brain/inputs.sha256` hashes all brain sources and headers (including `sim/ipc`). The scheduler probe rebuilds whenever `sim/tests/sched_probe.cpp` changes (tracked by `sim/build/brain/sched_probe.key`) or after any full build; brain manifest no-op exits still refresh the probe when stale.
 
 ## Blockers / open risks
 
-- Official Override field CAD link is behind Cloudflare (403 for plain HTTP). Not blocking P2A (Mini-Sandbox generated locally); `fetch_field_cad.ps1` will use browser-assisted download with checksum/manifest when available.
+- Official Override field CAD: headless fetch blocked (Cloudflare 403 on vexrobotics.com / link.vex.com). Sources identified for browser-assisted download: `https://link.vex.com/docs/26-27/v5rc/field-cad` (official package redirect), per-element STEP on product pages `276-9250` (full field kit) and `276-9255` (pin + cup kit). Community STL fallbacks: Printables 1703561 (pin) / 1703592 (cup), Thingiverse 7343474 â€” verify against game manual Appendix A before use.
 - Robot has no CAD or measured masses yet. Stand-in geometry and all physics values remain `assumed` in `sim/config/calibration.yaml` until measured in P2A/P2B.
-- P1 world models only the drivetrain; lift/toggler motor positions and currents read as 0, and `goalRushRed`-style autons wait forever on optical hue until the P2 field model exists (deterministic, so gates are unaffected).
+- Field Toggle geometry is a stand-in (domino-hinged paddle); official CAD may replace it in P2B.
 
-## Next actions (P2A)
+## Next actions (P2A-2)
 
-1. Field model: walls, goal posts, red/blue optical zones near start tiles; optical hue/proximity from contact geometry.
-2. Robot stand-in from build123d solids → MuJoCo bodies (inertia from CAD), DR4B lift + pneumatic claw passive grip + rear toggler bodies.
-3. Anisotropic omni/traction tire friction; per-motor torque limits and 88 W total cap.
-4. YAML provenance updates as geometry lands; extend `check_config.py` if schema grows.
+1. Anisotropic omni/traction tire friction callback; slip/drift test.
+2. Motor curves 11 W / 5.5 W + velocity PID + brake-mode modeling.
+3. Mini-Sandbox preset polish (scenario configs). 
