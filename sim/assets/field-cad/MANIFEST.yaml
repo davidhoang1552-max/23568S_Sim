@@ -1,0 +1,8 @@
+# Official V5RC Override field CAD (P2B source asset)
+source: https://link.vex.com/docs/26-27/v5rc/field-cad
+file: v5rc-override-fieldcad.zip
+sha256: bfd460063192f2f6ee531175315eb3fdd6325bd4df35ec026c714968a81ceb5e
+size_bytes: 34408943
+contents: 276-9250-000 (2026-04-26).STEP - full field assembly, kit 276-9250
+downloaded: 2026-12-24
+provenance: official VEX package via browser-assisted download (headless fetch is Cloudflare-403)
