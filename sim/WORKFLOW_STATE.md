@@ -56,6 +56,15 @@ Manual element specs for P2B-2 (Appendix A): Cup h 164.5 mm, top Ø80.2, mid Ø5
 
 pytest: full suite 26 passed, 8 skipped. `comment_policy=ok`.
 
+## P2B tooling + hygiene (2026-12-28)
+
+| Item | Evidence | Result |
+|---|---|---|
+| `.opencode/` removed from repo root | Moved to `C:\Users\david\AppData\Local\Temp\opencode\opencode-root-backup\.opencode` (user-approved); root now holds only `.git` + `sim`. | DONE |
+| Hygiene gate | `check.ps1 -Gate hygiene`: robot_pin, outside_sim, comment_policy, config_check all PASS; report `sim/.artifacts/gates/hygiene.json`. | PASS |
+| `run_all_autons.ps1` | Iterates the 8 autons via `session.py --auton --preset --duration-ms --log`; defaults `-Preset full_match -DurationMs 15000`. Fails cleanly with a build_brain/MSVC message when `sim_brain.exe` is absent (verified, exit 1). Untested end-to-end until the brain builds. | WRITTEN |
+| `generate_assets.ps1` + `tools/assets/generate.py` | Regenerates the robot mass-property snapshot to `sim/.cache/assets/robot_properties.json` (build123d -> trimesh) and validates both preset counts. Runs Python-only: exit 0, `fast_dev` 3/3/1/1 and `full_match` 56/63/9/4 confirmed, JSON written. UTF-8 stdout guard added for the non-ASCII workspace path. | PASS |
+
 ## P1 exit evidence
 
 | Exit criterion | Evidence | Result |
