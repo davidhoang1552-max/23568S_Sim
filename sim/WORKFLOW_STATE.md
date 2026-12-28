@@ -4,7 +4,7 @@ Last updated: 2026-12-28
 
 ## Current phase
 
-**P2A-2 complete (presets + Cups + slip/drift + auton selection + docs). P2B next: official field CAD conversion (full_match).**
+**P2A-2 complete. P2B-1 complete: official field STEP inventoried and reconciled with the game manual (56 Cups / 63 Pins / 9 Goals / 4 Toggles). Next: P2B-2 full_match geometry.**
 
 ## P2A-1 exit evidence
 
@@ -33,6 +33,17 @@ pytest: 24 tests pass (`test_policy.py` 9, `test_protocol.py` 3, `test_scheduler
 pytest (2026-12-28, Windows PowerShell, Python 3.13.18 venv): `sim\.venv\Scripts\python.exe -m pytest sim\tests -q -p no:cacheprovider` -> 23 passed, 8 skipped (brain-dependent; no MSVC Build Tools on this machine). `test_scheduler.py` `import pytest` fix included.
 
 Policy checks: `comment_policy=ok`, `config_check=ok files=3`.
+
+## P2B-1 exit evidence (field STEP inventory)
+
+| Exit criterion | Evidence | Result |
+|---|---|---|
+| STEP instance inventory | `sim/tools/field_cad/inspect_step.py` parses PRODUCT / PRODUCT_DEFINITION / PRODUCT_DEFINITION_FORMATION / NEXT_ASSEMBLY_USAGE_OCCURRENCE of the staged 276-9250 full-field STEP (131.9 MB, AP214, SolidWorks 2024). 92 products, 562 placed instances. Output snapshot: `sim/assets/field-cad/INVENTORY.yaml`. | PASS |
+| Counts reconcile with game manual | Game manual v2.2 Appendix A + 276-9250 kit contents: 56 Cups (`276-9250-81x` x56), 63 Pins (`276-9250-80x_*` 20+20+19+4), 9 Goals (`276-9250-840_*` = 5 neutral + 2 red + 2 blue), 4 Toggles (`276-9250-830_831` x2 + `830_832` x2). `reconciles=ok`. `test_field_cad.py` (synthetic STEP) pins the parser. | PASS |
+
+pytest: `test_field_cad.py` 2 passed; full suite 25 passed, 8 skipped. `comment_policy=ok`.
+
+Manual element specs for P2B-2 (Appendix A): Cup h 164.5 mm, top Ø80.2, mid Ø59; Pin h 165 mm, hex Ø76.8 outer / Ø35.6 bore; Goal octagonal R81.9, central bore Ø71.3, h 82.5 (short) / 146.5 / 222.7 (tall); Toggle 51.6 x 30.2 mm plate. Field 12 ft x 12 ft mat.
 
 ## P1 exit evidence
 
