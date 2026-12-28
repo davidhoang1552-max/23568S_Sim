@@ -7,7 +7,7 @@ Calibration is simulation-only for P0. `sim/config/calibration.yaml` holds initi
 - Wheel radius and gear ratio: change `robot.yaml`. Physical wheel speed and encoder counts follow from MuJoCo joint motion.
 - Robot dimensions and masses: change the stand-in inputs or supply measured CAD, then regenerate assets so inertia is recomputed.
 - Tire friction and slip: fit from measured straight-line acceleration and turning radius. Keep omni lateral grip separate from longitudinal grip.
-- Motor torque and current: fit from stall torque, free speed, and current at known loads. Keep 11W and 5.5W curves separate.
+- Motor torque and current: fit from stall torque, free speed, and current at known loads. All robot motors are 11 W (ports and cartridges in `include/subsystems.hpp`); there are no 5.5 W motors, so only the 11 W curve applies: kt 0.191 Nm/A rotor-side (12 V / 62.8 rad/s blue base), with full motor-to-joint reductions in `world.py` (drive 60/36, lift 6x84/12, toggler 6).
 - Compliance: fit from claw grip slip and Toggle flip success over a range of approach offsets.
 - Sensor noise: fit IMU heading drift and optical detection latency from stationary and known-motion logs.
 

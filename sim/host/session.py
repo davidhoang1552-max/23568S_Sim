@@ -20,6 +20,24 @@ from host.world import World
 
 NO_WAKE = 0xFFFFFFFF
 
+AUTON_ROUTINES = (
+    "goalRushRed",
+    "goalRushRedV2",
+    "goalRushBlue",
+    "goalRushBlueV2",
+    "programming_skills",
+    "rushRedStraightV2",
+    "rushBlueStraight",
+    "rushBlueStraightV2",
+)
+
+DIGITAL_LEFT = 1 << 12
+DIGITAL_RIGHT = 1 << 13
+SELECTION_START_MS = 2800
+SELECTION_PULSE_MS = 120
+SELECTION_PRESS_MS = 60
+SELECTION_END_MARGIN_MS = 200
+
 KEY_DIGITAL = {
     "j": 1 << 6,
     "l": 1 << 7,
@@ -61,6 +79,33 @@ def keyboard_inputs() -> tuple[int, tuple[int, int, int, int]]:
     return digital, tuple(analog)
 
 
+def auton_index(auton: str) -> int:
+    if auton not in AUTON_ROUTINES:
+        known = ", ".join(AUTON_ROUTINES)
+        raise ValueError(f"unknown auton {auton!r}; expected one of: {known}")
+    return AUTON_ROUTINES.index(auton)
+
+
+def selection_mask(index: int, now_ms: int) -> int:
+    if index <= 0:
+        return 0
+    offset = now_ms - SELECTION_START_MS
+    if offset < 0:
+        return 0
+    slot = offset // SELECTION_PULSE_MS
+    if slot >= index:
+        return 0
+    if offset % SELECTION_PULSE_MS < SELECTION_PRESS_MS:
+        return DIGITAL_RIGHT
+    return 0
+
+
+def selection_end_ms(index: int) -> int:
+    if index <= 0:
+        return SELECTION_START_MS + SELECTION_END_MARGIN_MS
+    return SELECTION_START_MS + index * SELECTION_PULSE_MS + SELECTION_END_MARGIN_MS
+
+
 def run_session(
     brain_exe: str,
     autonomous: bool = False,
@@ -70,7 +115,14 @@ def run_session(
     max_states: int = 200000,
     inputs_fn=None,
     world: World | None = None,
+    preset: str | None = None,
+    auton: str | None = None,
 ) -> dict:
+    selected_index = None if auton is None else auton_index(auton)
+    if world is None:
+        world = World(preset=preset)
+    elif preset is not None and world.preset != preset:
+        raise ValueError(f"world preset {world.preset!r} does not match requested {preset!r}")
     server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     server.bind(("127.0.0.1", 0))
     server.listen(1)
@@ -91,8 +143,9 @@ def run_session(
             raise ValueError("size mismatch with brain")
         conn.sendall(protocol.Welcome().pack())
 
-        world = world if world is not None else World()
-        base_flags = (protocol.FRAME_CONNECTED | protocol.FRAME_AUTONOMOUS) if autonomous else 0
+        base_flags = (protocol.FRAME_CONNECTED | protocol.FRAME_AUTONOMOUS) if (autonomous or selected_index is not None) else 0
+        selection_end = selection_end_ms(selected_index) if selected_index is not None else 0
+        run_end_ms = selection_end + duration_ms
         seq = 0
         now_ms = 0
         states = 0
@@ -100,15 +153,20 @@ def run_session(
         log_file = log_path.open("w", encoding="ascii") if log_path else None
         try:
             while True:
-                flags = base_flags
-                if now_ms >= duration_ms:
-                    flags |= protocol.FRAME_RUN_END
-                if inputs_fn is not None:
-                    digital_mask, analog = inputs_fn(seq, now_ms)
-                elif keyboard:
-                    digital_mask, analog = keyboard_inputs()
+                if now_ms < selection_end:
+                    flags = protocol.FRAME_CONNECTED | protocol.FRAME_DISABLED
+                    digital_mask = selection_mask(selected_index, now_ms)
+                    analog = (0, 0, 0, 0)
                 else:
-                    digital_mask, analog = 0, (0, 0, 0, 0)
+                    flags = base_flags
+                    if now_ms >= run_end_ms:
+                        flags |= protocol.FRAME_RUN_END
+                    if inputs_fn is not None:
+                        digital_mask, analog = inputs_fn(seq, now_ms)
+                    elif keyboard:
+                        digital_mask, analog = keyboard_inputs()
+                    else:
+                        digital_mask, analog = 0, (0, 0, 0, 0)
                 sensors = world.sample_frame()
                 frame = protocol.Frame(
                     seq=seq,
@@ -183,6 +241,8 @@ def run_session(
         "final_time_ms": now_ms,
         "brain_exit": brain.returncode,
         "brain_output": (brain_stdout or "").strip(),
+        "preset": world.preset,
+        "auton": auton,
     }
 
 
@@ -190,6 +250,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="run one lock-step simulator session")
     parser.add_argument("--brain", default=str(Path(__file__).resolve().parents[1] / "build" / "brain" / "sim_brain.exe"))
     parser.add_argument("--autonomous", action="store_true", help="run the selected autonomous routine")
+    parser.add_argument("--preset", default=None, help="field preset name (default: calibration.yaml field.preset)")
+    parser.add_argument("--auton", default=None, help="auton routine name to select over the disabled D-pad protocol")
     parser.add_argument("--duration-ms", type=int, default=3000)
     parser.add_argument("--keyboard", action="store_true", help="read WASD/IK/JL as controller input")
     parser.add_argument("--log", default=None, help="write per-state command log to this path")
@@ -203,6 +265,8 @@ def main() -> int:
         duration_ms=args.duration_ms,
         log_path=log_path,
         keyboard=args.keyboard,
+        preset=args.preset,
+        auton=args.auton,
     )
     print(
         f"session end={summary['end_reason']} states={summary['states']} "

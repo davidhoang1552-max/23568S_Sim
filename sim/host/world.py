@@ -1,8 +1,9 @@
-"""MuJoCo world for the 23568S stand-in robot on the fast_dev Mini-Sandbox.
+"""MuJoCo world for the 23568S stand-in robot on a field preset.
 
 Robot geometry and inertia come from build123d solids (sim/assets_build/
-robot_standin.py); field props from field_build.py. All stand-in dimensions and
-masses are ASSUMED until the real robot is measured.
+robot_standin.py); field props from field_build.py. `World` reads
+`field.preset` from calibration.yaml unless an explicit preset is passed. All
+stand-in dimensions and masses are ASSUMED until the real robot is measured.
 
 Port map (gain = sign of the robot.yaml port entry, the wiring mirror):
   drive   19, 20 (left), 15, 14 (right) -> wheel hinges, ratio 60/36 motor:wheel, blue cartridge
@@ -96,7 +97,7 @@ _WHEEL_TEMPLATE = """
 """
 
 _XML_TEMPLATE = """
-<mujoco model="fast_dev">
+<mujoco model="{model}">
   <compiler angle="radian"/>
   <option timestep="{timestep}" integrator="implicitfast" impratio="10" noslip_iterations="3" noslip_tolerance="1e-6"/>
   {assets}
@@ -120,11 +121,13 @@ _XML_TEMPLATE = """
 class World:
     """Physics world producing Frame sensor fields from joints, IMU, and props."""
 
-    def __init__(self, sim_dir: Path | None = None) -> None:
+    def __init__(self, sim_dir: Path | None = None, preset: str | None = None) -> None:
         sim_dir = Path(sim_dir) if sim_dir else Path(__file__).resolve().parents[1]
         self._sim_dir = sim_dir
         calib = yaml.safe_load((sim_dir / "config" / "calibration.yaml").read_text())
         self.calib = calib
+        requested_preset = preset if preset is not None else calib.get("field", {}).get("preset")
+        self.preset = field_build.resolve_preset(requested_preset)
         self.timestep_s = float(calib["timestep_s"])
         self.seed = int(calib["seed"])
         self.torque_constant = float(calib["motors"]["torque_constant_nm_per_amp"])
@@ -151,17 +154,18 @@ class World:
                 raise ValueError(f"joint {name!r} missing from MJCF")
             return found
 
+        joint_names = set(PORT_JOINT.values()) | {"claw"} | set(field_build.hinge_joints(self.preset))
         self._joint_dof = {
             name: self.model.jnt_dofadr[joint_id(name)]
-            for name in set(PORT_JOINT.values()) | {"toggle_hinge", "claw"}
+            for name in sorted(joint_names)
         }
         self._joint_qpos = {
             name: self.model.jnt_qposadr[joint_id(name)]
-            for name in set(PORT_JOINT.values()) | {"toggle_hinge", "claw"}
+            for name in sorted(joint_names)
         }
         self._red_bodies = [
             mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_XBODY, body)
-            for body in ("pin1", "pin2", "pin3", "goal", "toggle_paddle")
+            for body in field_build.red_bodies(self.preset)
         ]
         self._chassis_bid = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_XBODY, "chassis")
         chassis_qposadr = self.model.jnt_qposadr[self.model.body_jntadr[self._chassis_bid]]
@@ -231,9 +235,10 @@ class World:
         )
 
         return _XML_TEMPLATE.format(
+            model=self.preset,
             timestep=f"{self.timestep_s}",
-            assets=field_build.assets_xml(),
-            props=field_build.props_xml(),
+            assets=field_build.assets_xml(self.preset),
+            props=field_build.props_xml(self.preset),
             chassis_z=f"{CHASSIS_Z:.4f}",
             chassis_hh=f"{CHASSIS_HALF_H:.4f}",
             ccom=" ".join(f"{v:.6f}" for v in chassis["com"]),

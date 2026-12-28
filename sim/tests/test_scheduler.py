@@ -1,6 +1,8 @@
 import subprocess
 from pathlib import Path
 
+import pytest
+
 SIM = Path(__file__).resolve().parents[1]
 PROBE = SIM / "build" / "brain" / "sim_sched_probe.exe"
 

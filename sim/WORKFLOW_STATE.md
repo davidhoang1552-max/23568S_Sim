@@ -1,10 +1,10 @@
 ﻿# Workflow State
 
-Last updated: 2026-12-24
+Last updated: 2026-12-28
 
 ## Current phase
 
-**P2A-1 complete (mechanisms + field props + optical). P2A-2 in progress: tire contact pairs + corrected motor ratios landed; next Mini-Sandbox presets. P2B started in parallel: official field CAD staged.**
+**P2A-2 complete (presets + Cups + slip/drift + auton selection + docs). P2B next: official field CAD conversion (full_match).**
 
 ## P2A-1 exit evidence
 
@@ -19,10 +19,20 @@ Last updated: 2026-12-24
 
 pytest: 24 tests pass (`test_policy.py` 9, `test_protocol.py` 3, `test_scheduler.py` 2, `test_host.py` 4, `test_mechanisms.py` 6).
 
-## P2A-2 work notes (in progress)
+## P2A-2 exit evidence
 
-- Motor model corrected to ground truth from `subsystems.hpp`: every robot motor is 11 W (lift/toggle red cartridge, drive blue by free-speed math). PORT_RATIO now models the FULL motor->joint reduction (drive 60/36, lift 6x84/12, toggler 6) and kt 0.191 = 12 V / 600 rpm rotor base. Back-EMF now balances at the observed 1.45 m/s cruise; drive 0.637 m in 0.6 s verified. The planned 5.5 W motor class is dropped (no such motors on this robot). Brake-mode/velocity-PID deferred: back-EMF braking is already active at V=0, EZ-Template runs its own PID in the brain, and brake-mode distinctions would require a protocol v2.
-- Anisotropic tires via explicit MuJoCo `<contact>` pairs (per-direction slide1/slide2 friction): 4 driven wheels at traction_longitudinal/traction_lateral mu, 2 idle (omni) wheels at omni mus, all from `calibration.yaml`. Verified: longitudinal shove rolls (0.061 m), lateral shove grips (0.013 m). `test_tire_pairs_use_calibration_mus` pins the wiring.
+| Exit criterion | Evidence | Result |
+|---|---|---|
+| Mini-Sandbox presets | `field_build.FieldSpec` + `resolve_preset`: `fast_dev` (3 Pins, 3 Cups, 1 Goal, 1 Toggle) default from `calibration.yaml field.preset`; `full_match` raises `NotImplementedError` until P2B; unknown names raise `ValueError`. Cups are 8-segment convex-wall compounds (mass 0.05 kg each, 9 geoms: base + 8 walls); cup1/cup2 red at (0.62,±0.16), cup3 gray at (0.78,0). `test_field_preset_resolution_and_counts`, `test_fast_dev_cups_present_with_ring_geometry_and_mass`. | PASS |
+| Optical vs new field | pin1 nearest in cone: hue 0, proximity 115; pin1 moved behind: cups still red (proximity 63, farther); pin1+cup1+cup2 moved behind: gray cup3 stays in cone but reads neutral 120 / 0. `test_optical_reports_red_pin_in_cone_and_neutral_behind` updated for the red-cup layout. | PASS |
+| Slip / drift (anisotropic tires) | No-motor shove 0.5 m/s: longitudinal rolls 0.0463 m @200 ms (front traction wheel 2.47 rad/s), 0.0606 m @800 ms, back-EMF brakes to 0.0016 m/s; lateral slides 0.0134 m @200 ms then grips (0 velocity, wheels ~0 rad/s); longitudinal/lateral ratio 4.5x. `test_anisotropic_tires_roll_longitudinally_and_grip_laterally`. | PASS |
+| Motor curves (11 W only) | `subsystems.hpp` shows every motor 11 W (red cartridges lift/toggle); no 5.5 W motors exist, so only the 11 W curve applies (kt 0.191 rotor-side, full reductions in `world.py`). Brake-mode/velocity-PID deferred (back-EMF braking active at V=0; EZ-Template runs its own PID; needs protocol v2). `docs/CALIBRATION.md` updated. | PASS (scoped) |
+| Auton selection protocol | Disabled-phase D-pad pulses: `selection_mask` pulses DIGITAL_RIGHT (bit 13) 60 ms every 120 ms from 2800 ms, one pulse per index; disabled phase lasts `2800 + index*120 + 200` ms, `run_end` delayed to match; `--preset`/`--auton` validated before spawn (no brain process on bad input). `test_auton_index_and_selection_pulses`, `test_session_rejects_unknown_auton_and_preset_mismatch`, `test_auton_selection_delays_autonomous_run_end` (skips without brain). | PASS |
+| Script plumbing | `run_sim.ps1 -Preset fast_dev -Auton goalRushRedV2` (matches AGENTS.md usage; `$Args` renamed `$SessionArgs`); `check.ps1 Invoke-Session` accepts optional `-Preset`. | PASS |
+
+pytest (2026-12-28, Windows PowerShell, Python 3.13.18 venv): `sim\.venv\Scripts\python.exe -m pytest sim\tests -q -p no:cacheprovider` -> 23 passed, 8 skipped (brain-dependent; no MSVC Build Tools on this machine). `test_scheduler.py` `import pytest` fix included.
+
+Policy checks: `comment_policy=ok`, `config_check=ok files=3`.
 
 ## P1 exit evidence
 
@@ -60,7 +70,7 @@ pytest: 18 tests pass (`test_policy.py` 9, `test_protocol.py` 3, `test_scheduler
 
 - OS: Windows 11 Home 64-bit
 - Compiler: MSVC Build Tools 2022, toolset 14.44.35207, `/std:c++20`, `/Brepro` deterministic link
-- Python: 3.13.7 in `sim/.venv`: mujoco 4.2.0, build123d 0.15.0, trimesh 5.2.6, coacd 1.0.14, numpy 2.2.6, scipy 1.16.2, PyYAML 6.0.5, pytest 9.1.1
+- Python: 3.13.18 in `sim/.venv`: mujoco 4.2.0, build123d 0.15.0, trimesh 5.2.6, coacd 1.0.14, numpy 2.2.6, scipy 1.16.2, PyYAML 6.0.5, pytest 9.1.1
 - Robot pin: `80eca52fdd3106940a4f0e40ef3005f880f16b24` in `sim/.cache/robot-src` (read-only; never edited)
 - EZ-Template: v3.2.2 vendored unmodified at `sim/vendor/EZ-Template`
 
@@ -74,12 +84,16 @@ Incremental build cache: `sim/build/brain/inputs.sha256` hashes all brain source
 
 ## Blockers / open risks
 
-- Official Override field CAD: headless fetch blocked (Cloudflare 403 on vexrobotics.com / link.vex.com). Sources identified for browser-assisted download: `https://link.vex.com/docs/26-27/v5rc/field-cad` (official package redirect), per-element STEP on product pages `276-9250` (full field kit) and `276-9255` (pin + cup kit). Community STL fallbacks: Printables 1703561 (pin) / 1703592 (cup), Thingiverse 7343474 â€” verify against game manual Appendix A before use.
+- **No MSVC Build Tools on this machine**: `check.ps1 -Gate fast` fails at `build_brain` (`vswhere.exe not found`). No `cl.exe`/`clang++`/`vcvars64.bat`/`winget`; not Administrator. Brain-dependent tests skip (8) until Build Tools are installed (needs admin or a VS installer the user runs).
+- **Untracked `.opencode/` at repo root** (REA reverse-engineering skill notes) breaks the `outside_sim` hygiene check, which requires the root to contain only `sim/` and `.git`. Cannot be removed from inside `sim/`; needs a user decision (move out of the repo, or whitelist in the hygiene gate).
+- Official Override field CAD staged (`sim/assets/field-cad/MANIFEST.yaml`, full assembly 276-9250 STEP, 131 MB at Temp); conversion to MuJoCo + count verification (56 Cups, 63 Pins, 9 Goals, 4 Toggles vs game manual Appendix A) is P2B scope; `full_match` raises `NotImplementedError` until then.
 - Robot has no CAD or measured masses yet. Stand-in geometry and all physics values remain `assumed` in `sim/config/calibration.yaml` until measured in P2A/P2B.
 - Field Toggle geometry is a stand-in (domino-hinged paddle); official CAD may replace it in P2B.
 
-## Next actions (P2A-2)
+## Next actions (P2B)
 
-1. Anisotropic omni/traction tire friction callback; slip/drift test.
-2. Motor curves 11 W / 5.5 W + velocity PID + brake-mode modeling.
-3. Mini-Sandbox preset polish (scenario configs). 
+1. Resolve `.opencode/` placement with the user; then `check.ps1 -Gate hygiene` and commit P2A-2.
+2. Extract per-element geometry from the staged official field STEP (`276-9250` full field); count instances per element family and reconcile against game manual Appendix A (56 Cups, 63 Pins, 9 Goals, 4 Toggles, 9 Goals incl. wall goals per FIELD spec).
+3. Build `full_match` FieldSpec in `field_build.py` from extracted geometry (contact meshes must be convex; CoACD where needed); flip `PRESETS["full_match"]["available"]`.
+4. Verify autons on `full_match` (goalRush*, programming_skills) and add a `run_all_autons.ps1` / `generate_assets.ps1` pair referenced by AGENTS.md.
+5. Attempt MSVC Build Tools install (user-run installer; likely needs admin) so `fast`/`task` gates can run again.

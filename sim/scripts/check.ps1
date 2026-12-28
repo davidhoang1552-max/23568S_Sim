@@ -86,11 +86,12 @@ $ProbeExe = Join-Path $Sim 'build\brain\sim_sched_probe.exe'
 $RunLog = Join-Path $Sim '.artifacts\runs'
 
 function Invoke-Session {
-    param([string]$Name, [switch]$Autonomous, [int]$DurationMs = 3000)
+    param([string]$Name, [switch]$Autonomous, [string]$Preset, [int]$DurationMs = 3000)
     $log = Join-Path $RunLog "$Name.jsonl"
     New-Item -ItemType Directory -Force -Path $RunLog | Out-Null
     $sessionArgs = @((Join-Path $Sim 'host\session.py'), '--duration-ms', $DurationMs, '--log', $log)
     if ($Autonomous) { $sessionArgs += '--autonomous' }
+    if ($Preset) { $sessionArgs += @('--preset', $Preset) }
     $output = & $VenvPython @sessionArgs
     Assert-Exit "session $Name"
     Write-Host ($output -join '; ')

@@ -1,6 +1,8 @@
 param(
     [switch]$Autonomous,
     [switch]$Keyboard,
+    [string]$Preset,
+    [string]$Auton,
     [int]$DurationMs = 3000,
     [string]$Log
 )
@@ -12,10 +14,12 @@ if (-not (Test-Path -LiteralPath $Python)) {
     throw 'sim/.venv missing; run sim\scripts\bootstrap.ps1'
 }
 
-$Args = @((Join-Path $Sim 'host\session.py'), '--duration-ms', $DurationMs)
-if ($Autonomous) { $Args += '--autonomous' }
-if ($Keyboard) { $Args += '--keyboard' }
-if ($Log) { $Args += @('--log', $Log) }
+$SessionArgs = @((Join-Path $Sim 'host\session.py'), '--duration-ms', $DurationMs)
+if ($Autonomous) { $SessionArgs += '--autonomous' }
+if ($Keyboard) { $SessionArgs += '--keyboard' }
+if ($Preset) { $SessionArgs += @('--preset', $Preset) }
+if ($Auton) { $SessionArgs += @('--auton', $Auton) }
+if ($Log) { $SessionArgs += @('--log', $Log) }
 
-& $Python @Args
+& $Python @SessionArgs
 exit $LASTEXITCODE

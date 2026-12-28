@@ -74,19 +74,103 @@ def test_lift_stalls_at_upper_limit_within_current_cap():
         assert abs(currents[port]) <= world.max_current_a + 1e-6
 
 
+def _place_free_body(world, name, xyz):
+    bid = world.model.body(name).id
+    qadr = world.model.jnt_qposadr[world.model.body_jntadr[bid]]
+    world.data.qpos[qadr:qadr + 3] = xyz
+
+
+def test_field_preset_resolution_and_counts():
+    assert field_build.resolve_preset(None) == "fast_dev"
+    assert field_build.resolve_preset("fast_dev") == "fast_dev"
+    assert field_build.preset_counts("fast_dev") == {"cups": 3, "pins": 3, "goals": 1, "toggles": 1}
+    assert field_build.PRESETS["full_match"]["counts"] == {"cups": 56, "pins": 63, "goals": 9, "toggles": 4}
+    with pytest.raises(ValueError):
+        field_build.resolve_preset("bogus")
+    with pytest.raises(NotImplementedError):
+        field_build.resolve_preset("full_match")
+    with pytest.raises(NotImplementedError):
+        World(preset="full_match")
+    world = World()
+    assert world.preset == "fast_dev"
+    assert World(preset="fast_dev").preset == "fast_dev"
+
+
+def test_fast_dev_cups_present_with_ring_geometry_and_mass():
+    world = World()
+    red_geoms = field_build.red_prop_geoms()
+    assert "cup3" not in field_build.red_bodies()
+    assert "cup3_base" not in red_geoms
+    for name, _, material in field_build.CUP_LAYOUT:
+        bid = world.model.body(name).id
+        geoms = [g for g in range(world.model.ngeom) if world.model.geom_bodyid[g] == bid]
+        assert len(geoms) == 1 + field_build.CUP_SEGMENTS
+        assert world.model.body_mass[bid] == pytest.approx(field_build.CUP_MASS, abs=1e-4)
+        for geom in geoms:
+            geom_name = mujoco.mj_id2name(world.model, mujoco.mjtObj.mjOBJ_GEOM, geom)
+            assert (geom_name in red_geoms) == (material == "red")
+    world.apply_state(_mv(), 0)
+    world.step_to(2000)
+    for name, (x, y), _ in field_build.CUP_LAYOUT:
+        pos = world.data.xpos[world.model.body(name).id]
+        assert abs(pos[0] - x) < 0.02
+        assert abs(pos[1] - y) < 0.02
+        assert 0.0 <= pos[2] < 0.01
+    frame = world.sample_frame()
+    assert frame["optical_hue"] == pytest.approx(field_build.RED_HUE, abs=1e-6)
+
+
 def test_optical_reports_red_pin_in_cone_and_neutral_behind():
     world = World()
     mujoco.mj_forward(world.model, world.data)
     frame = world.sample_frame()
     assert frame["optical_hue"] == pytest.approx(field_build.RED_HUE, abs=1e-6)
     assert frame["optical_proximity"] > 0
-    pin_bid = world.model.body("pin1").id
-    qadr = world.model.jnt_qposadr[world.model.body_jntadr[pin_bid]]
-    world.data.qpos[qadr:qadr + 3] = (-0.60, 0.0, field_build.PIN_HEIGHT / 2.0)
+    pin_proximity = frame["optical_proximity"]
+    _place_free_body(world, "pin1", (-0.60, 0.0, field_build.PIN_HEIGHT / 2.0))
+    mujoco.mj_forward(world.model, world.data)
+    frame = world.sample_frame()
+    assert frame["optical_hue"] == pytest.approx(field_build.RED_HUE, abs=1e-6)
+    assert 0 < frame["optical_proximity"] < pin_proximity
+    for cup in ("cup1", "cup2"):
+        _place_free_body(world, cup, (-0.60, 0.0, field_build.CUP_HEIGHT / 2.0))
     mujoco.mj_forward(world.model, world.data)
     frame = world.sample_frame()
     assert frame["optical_hue"] == pytest.approx(field_build.NEUTRAL_HUE, abs=1e-6)
     assert frame["optical_proximity"] == 0
+
+
+def _shove(axis):
+    world = World()
+    bid = world.model.body("chassis").id
+    qadr = world.model.jnt_qposadr[world.model.body_jntadr[bid]]
+    dof = world.model.jnt_dofadr[world.model.body_jntadr[bid]]
+    world.data.qvel[dof + axis] = 0.5
+    world.step_to(200)
+    early = (
+        float(world.data.qpos[qadr + axis]),
+        float(world.data.qvel[dof + axis]),
+        float(world.data.qvel[world._joint_dof["wheel_l_front"]]),
+    )
+    world.step_to(800)
+    late = (
+        float(world.data.qpos[qadr + axis]),
+        float(world.data.qvel[dof + axis]),
+    )
+    return early, late
+
+
+def test_anisotropic_tires_roll_longitudinally_and_grip_laterally():
+    long_early, long_late = _shove(0)
+    lat_early, lat_late = _shove(1)
+    assert long_early[0] > 0.04
+    assert long_early[2] > 1.0
+    assert long_late[0] > 0.05
+    assert abs(long_late[1]) < 0.02
+    assert 0.0 < lat_early[0] < 0.02
+    assert abs(lat_early[2]) < 0.05
+    assert abs(lat_late[1]) < 0.01
+    assert long_late[0] > 3.0 * lat_late[0]
 
 
 def test_tire_pairs_use_calibration_mus():
