@@ -87,13 +87,26 @@ def test_field_preset_resolution_and_counts():
     assert field_build.PRESETS["full_match"]["counts"] == {"cups": 56, "pins": 63, "goals": 9, "toggles": 4}
     with pytest.raises(ValueError):
         field_build.resolve_preset("bogus")
-    with pytest.raises(NotImplementedError):
-        field_build.resolve_preset("full_match")
-    with pytest.raises(NotImplementedError):
-        World(preset="full_match")
+    assert field_build.resolve_preset("full_match") == "full_match"
+    assert field_build.preset_counts("full_match") == {"cups": 56, "pins": 63, "goals": 9, "toggles": 4}
     world = World()
     assert world.preset == "fast_dev"
     assert World(preset="fast_dev").preset == "fast_dev"
+
+
+def test_full_match_builds_with_exact_counts():
+    world = World(preset="full_match")
+    assert world.preset == "full_match"
+    names = [
+        mujoco.mj_id2name(world.model, mujoco.mjtObj.mjOBJ_BODY, bid) or ""
+        for bid in range(world.model.nbody)
+    ]
+    assert sum(1 for n in names if n.startswith("cup")) == 56
+    assert sum(1 for n in names if n.startswith("pin")) == 63
+    assert sum(1 for n in names if n.startswith("goal_")) == 9
+    assert sum(1 for n in names if n.startswith("toggle_")) == 4
+    assert field_build.hinge_joints("full_match") == ()
+    assert len(field_build.red_bodies("full_match")) > 0
 
 
 def test_fast_dev_cups_present_with_ring_geometry_and_mass():

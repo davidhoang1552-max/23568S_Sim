@@ -4,7 +4,7 @@ Last updated: 2026-12-28
 
 ## Current phase
 
-**P2A-2 complete. P2B-1 complete: official field STEP inventoried and reconciled with the game manual (56 Cups / 63 Pins / 9 Goals / 4 Toggles). Next: P2B-2 full_match geometry.**
+**P2A-2, P2B-1 complete. P2B-2 complete: `full_match` preset built parametrically (exact counts 56/63/9/4, Appendix A dimensions, documented approximate layout). Next: P2B-3 auton validation (blocked on MSVC) + CAD placement refinement.**
 
 ## P2A-1 exit evidence
 
@@ -44,6 +44,17 @@ Policy checks: `comment_policy=ok`, `config_check=ok files=3`.
 pytest: `test_field_cad.py` 2 passed; full suite 25 passed, 8 skipped. `comment_policy=ok`.
 
 Manual element specs for P2B-2 (Appendix A): Cup h 164.5 mm, top Ø80.2, mid Ø59; Pin h 165 mm, hex Ø76.8 outer / Ø35.6 bore; Goal octagonal R81.9, central bore Ø71.3, h 82.5 (short) / 146.5 / 222.7 (tall); Toggle 51.6 x 30.2 mm plate. Field 12 ft x 12 ft mat.
+
+## P2B-2 exit evidence (full_match preset)
+
+| Exit criterion | Evidence | Result |
+|---|---|---|
+| Exact part counts | `field_build._full_match_spec` places 56 Cups (8-segment convex compounds, Appendix A dims h 164.5 mm / top Ø80.2), 63 Pins (h 165 mm), 9 Goals (3x3 grid: 2 red + 2 blue + 5 neutral incl. 1 tall), 4 Toggles (static). `World(preset="full_match")` builds 143 bodies / 592 geoms. `test_full_match_builds_with_exact_counts` asserts 56/63/9/4 body counts. | PASS |
+| Stable world | 2 s settle: all positions finite, cups rest at z 0.0002, pins stand at z 0.0825 (upright). No NaN/explosion. | PASS |
+| Optical on full_match | Spawn reads red (proximity 42, red pin ahead in cone); robot moved to (0.45, 0.95) reads red goal at proximity 215. Red-zone pins/cups + red goals carry RED_HUE; blue/neutral are neutral. | PASS |
+| Layout provenance | Documented as assumed in `docs/ASSUMPTIONS.md`: staged STEP has no per-instance placement transforms (all 562 NAUOs lack location args; only ~62 unique solids / 52 shape reps), so exact positions await deeper CAD extraction or the manual layout drawings. | PASS (assumed) |
+
+pytest: full suite 26 passed, 8 skipped. `comment_policy=ok`.
 
 ## P1 exit evidence
 
@@ -101,10 +112,9 @@ Incremental build cache: `sim/build/brain/inputs.sha256` hashes all brain source
 - Robot has no CAD or measured masses yet. Stand-in geometry and all physics values remain `assumed` in `sim/config/calibration.yaml` until measured in P2A/P2B.
 - Field Toggle geometry is a stand-in (domino-hinged paddle); official CAD may replace it in P2B.
 
-## Next actions (P2B)
+## Next actions (P2B remainder)
 
-1. Resolve `.opencode/` placement with the user; then `check.ps1 -Gate hygiene` and commit P2A-2.
-2. Extract per-element geometry from the staged official field STEP (`276-9250` full field); count instances per element family and reconcile against game manual Appendix A (56 Cups, 63 Pins, 9 Goals, 4 Toggles, 9 Goals incl. wall goals per FIELD spec).
-3. Build `full_match` FieldSpec in `field_build.py` from extracted geometry (contact meshes must be convex; CoACD where needed); flip `PRESETS["full_match"]["available"]`.
-4. Verify autons on `full_match` (goalRush*, programming_skills) and add a `run_all_autons.ps1` / `generate_assets.ps1` pair referenced by AGENTS.md.
-5. Attempt MSVC Build Tools install (user-run installer; likely needs admin) so `fast`/`task` gates can run again.
+1. User moves `.opencode/` out of the repo root; then rerun `check.ps1 -Gate hygiene` (only remaining hygiene blocker) and confirm `outside_sim=none`.
+2. Install MSVC Build Tools (user-run installer, needs admin) so `fast`/`task` gates and the eight-auton validation can run; until then brain-dependent checks skip.
+3. P2B-3: validate all eight autons on `full_match` (start + finish or clean 15 s timeout) once the brain builds; add `run_all_autons.ps1` and `generate_assets.ps1` referenced by AGENTS.md.
+4. Optional fidelity follow-up: extract real per-instance placements from the field STEP geometry (shape-representation chain) or the manual's layout drawings to replace the assumed `full_match` layout; refine Toggle/goal geometry from CAD (convex decomposition) if match-accuracy demands it.

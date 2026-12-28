@@ -20,9 +20,9 @@ Tags: `verified` means measured or read from a pinned file; `reported` means sta
 
 - Robot dimensions, chassis layout, battery location, gearbox layout, DR4B link lengths, claw pivot, toggle dimensions, and all masses are assumed until measured.
 - Motor constants, tire friction, lateral slip, contact stiffness/damping, pneumatic pressure/flow, sensor noise, and timing latency are assumed.
-- Official Override field CAD downloaded 2026-12-24 (full field assembly 276-9250 STEP, staged per `sim/assets/field-cad/MANIFEST.yaml`). P2B converts it to MuJoCo and verifies element counts (56 Cups, 63 Pins, 9 Goals, 4 Toggles) against the game manual Appendix A.
+- Official Override field CAD downloaded 2026-12-24 (full field assembly 276-9250 STEP, staged per `sim/assets/field-cad/MANIFEST.yaml`). P2B-1 inventoried it (`sim/assets/field-cad/INVENTORY.yaml`): 562 placed instances reconcile exactly with the game manual (56 Cups `81x`, 63 Pins `80x_*`, 9 Goals `840_*`, 4 Toggles `830_*`).
 - Inertia and center of mass must be computed from build123d solids; no hand-entered inertia tensors.
-- `fast_dev` (Mini-Sandbox: 3 Pins, 3 Cups, 1 Goal, 1 Toggle) is the default preset in `calibration.yaml field.preset`. `full_match` is reserved (raises `NotImplementedError`) until the P2B conversion lands.
+- `fast_dev` (Mini-Sandbox: 3 Pins, 3 Cups, 1 Goal, 1 Toggle) is the default preset in `calibration.yaml field.preset`. `full_match` is the official Override field (56 Cups, 63 Pins, 9 Goals, 4 Toggles) with Appendix A element dimensions (cup h 164.5 mm / top Ø80.2, pin h 165 mm hex, goal octagonal, toggle plate). Its layout (cup/pin zones, 3x3 goal grid, diagonal toggles) and all placements are assumed: the staged STEP carries no per-instance placement transforms (all 562 NAUOs lack location args), so exact positions await deeper CAD extraction or the manual's layout drawings.
 
 ## Source drift
 
