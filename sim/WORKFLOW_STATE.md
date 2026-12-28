@@ -123,7 +123,7 @@ Incremental build cache: `sim/build/brain/inputs.sha256` hashes all brain source
 
 ## Next actions (P2B remainder)
 
-1. User moves `.opencode/` out of the repo root; then rerun `check.ps1 -Gate hygiene` (only remaining hygiene blocker) and confirm `outside_sim=none`.
-2. Install MSVC Build Tools (user-run installer, needs admin) so `fast`/`task` gates and the eight-auton validation can run; until then brain-dependent checks skip.
+1. `.opencode/` moved to `C:\Users\david\AppData\Local\Temp\opencode\opencode-root-backup\.opencode`; `check.ps1 -Gate hygiene` PASS (done).
+2. **MSVC Build Tools 17.14 installed** (winget, `vswhere.exe` present) but initially **without the C++ workload**. Attempts: (a) `vs_installer --add ...` failed (exit 87, wrong syntax — `modify` is a subcommand); (b) `setup.exe modify ... --passive` failed (exit 5007, `--passive` must run elevated); (c) `setup.exe modify --installPath <BuildTools> --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended --passive --norestart` via `-Verb RunAs` with user-approved UAC — **installing** (pid 33768, logs `%TEMP%\dd_installer_elevated_*.log`, toolset 14.44.35215 packages). Automation `aut_2bb6c30a8001LwHQNo2NdqdjTc` checks every 5 min for `vcvars64.bat` and then runs `build_brain.ps1` → `run_all_autons.ps1 -Preset full_match` → `check.ps1 -Gate fast`/`task`, records evidence, commits, and deletes itself.
 3. P2B-3: validate all eight autons on `full_match` (start + finish or clean 15 s timeout) once the brain builds; add `run_all_autons.ps1` and `generate_assets.ps1` referenced by AGENTS.md.
 4. Optional fidelity follow-up: extract real per-instance placements from the field STEP geometry (shape-representation chain) or the manual's layout drawings to replace the assumed `full_match` layout; refine Toggle/goal geometry from CAD (convex decomposition) if match-accuracy demands it.
