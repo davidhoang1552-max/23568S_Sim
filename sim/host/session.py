@@ -119,6 +119,7 @@ def run_session(
     world: World | None = None,
     preset: str | None = None,
     auton: str | None = None,
+    view: bool = False,
 ) -> dict:
     selected_index = None if auton is None else auton_index(auton)
     if world is None:
@@ -147,6 +148,12 @@ def run_session(
 
     drain_thread = threading.Thread(target=drain_brain_stdout, daemon=True)
     drain_thread.start()
+    viewer = None
+    if view:
+        import mujoco.viewer
+
+        viewer = mujoco.viewer.launch_passive(world.model, world.data)
+        viewer.sync()
     try:
         # critical: the brain's stdout pipe must be drained during the run; a verbose auton fills it and deadlocks the brain mid-printf
         try:
@@ -245,11 +252,15 @@ def run_session(
                 world.step_to(target)
                 now_ms = target
                 seq += 1
+                if viewer is not None and viewer.is_running():
+                    viewer.sync()
         finally:
             if log_file:
                 log_file.close()
             conn.close()
     finally:
+        if viewer is not None:
+            viewer.close()
         if brain.poll() is None:
             brain.wait(timeout=30)
         drain_thread.join(timeout=5)
@@ -272,6 +283,7 @@ def main() -> int:
     parser.add_argument("--autonomous", action="store_true", help="run the selected autonomous routine")
     parser.add_argument("--preset", default=None, help="field preset name (default: calibration.yaml field.preset)")
     parser.add_argument("--auton", default=None, help="auton routine name to select over the disabled D-pad protocol")
+    parser.add_argument("--view", action="store_true", help="open a live MuJoCo viewer window during the run")
     parser.add_argument("--duration-ms", type=int, default=3000)
     parser.add_argument("--keyboard", action="store_true", help="read WASD/IK/JL as controller input")
     parser.add_argument("--log", default=None, help="write per-state command log to this path")
@@ -287,6 +299,7 @@ def main() -> int:
         keyboard=args.keyboard,
         preset=args.preset,
         auton=args.auton,
+        view=args.view,
     )
     print(
         f"session end={summary['end_reason']} states={summary['states']} "

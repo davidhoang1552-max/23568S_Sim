@@ -186,6 +186,20 @@ def test_anisotropic_tires_roll_longitudinally_and_grip_laterally():
     assert long_late[0] > 3.0 * lat_late[0]
 
 
+def test_offscreen_render_shows_robot_and_field():
+    for preset in ("fast_dev", "full_match"):
+        world = World(preset=preset)
+        world.apply_state(_mv(), 0)
+        world.step_to(1000)
+        mujoco.mj_forward(world.model, world.data)
+        renderer = mujoco.Renderer(world.model, height=240, width=320)
+        renderer.update_scene(world.data)
+        pixels = renderer.render()
+        renderer.close()
+        assert pixels.shape == (240, 320, 3)
+        assert float(pixels.std()) > 5.0
+
+
 def test_tire_pairs_use_calibration_mus():
     world = World()
     tires = world.calib["tires"]

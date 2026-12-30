@@ -1,6 +1,7 @@
 param(
     [switch]$Autonomous,
     [switch]$Keyboard,
+    [switch]$View,
     [string]$Preset,
     [string]$Auton,
     [int]$DurationMs = 3000,
@@ -17,6 +18,7 @@ if (-not (Test-Path -LiteralPath $Python)) {
 $SessionArgs = @((Join-Path $Sim 'host\session.py'), '--duration-ms', $DurationMs)
 if ($Autonomous) { $SessionArgs += '--autonomous' }
 if ($Keyboard) { $SessionArgs += '--keyboard' }
+if ($View) { $SessionArgs += '--view' }
 if ($Preset) { $SessionArgs += @('--preset', $Preset) }
 if ($Auton) { $SessionArgs += @('--auton', $Auton) }
 if ($Log) { $SessionArgs += @('--log', $Log) }
