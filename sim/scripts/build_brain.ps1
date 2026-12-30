@@ -34,6 +34,20 @@ if (-not (Test-Path -LiteralPath $Vcvars)) {
     $Vcvars = Join-Path $Install 'VC\Auxiliary\Build\vcvars64.bat'
 }
 
+# critical: cl/link are invoked directly (no .cmd intermediary) so non-ASCII workspace paths survive PowerShell's wide-character argument passing; vcvars64.bat only works inside cmd.exe
+$VcvarsEnv = & cmd.exe /d /c "call `"$Vcvars`" >nul 2>&1 && set"
+if (-not $VcvarsEnv) {
+    throw "vcvars64.bat produced no environment at $Vcvars"
+}
+foreach ($VcLine in $VcvarsEnv) {
+    if ($VcLine -match '^([^=]+)=(.*)$') {
+        Set-Item -Path "env:$($Matches[1])" -Value $Matches[2]
+    }
+}
+if (-not (Get-Command cl.exe -ErrorAction SilentlyContinue)) {
+    throw 'cl.exe not on PATH after vcvars import; install the Visual Studio 2022 C++ workload.'
+}
+
 if ($Clean -and (Test-Path -LiteralPath $BuildDir)) {
     Remove-Item -LiteralPath $BuildDir -Recurse -Force
 }
@@ -90,13 +104,17 @@ if ($Duplicate) {
     throw "Duplicate source basename would collide in MSVC object output: $($Duplicate.Name -join ', ')"
 }
 
-$IncludeArgs = @(
+$IncludeDirs = @(
     (Join-Path $Sim 'pros_mock\include'),
     (Join-Path $Sim 'ipc'),
     (Join-Path $EzBuild 'include'),
     (Join-Path $EzBuild 'include\EZ-Template'),
     $ProsInclude
-) | ForEach-Object { '/I"' + $_ + '"' }
+)
+$IncludeArgs = $IncludeDirs | ForEach-Object { '/I"' + $_ + '"' }
+$ClCompileBase = @(
+    '/nologo', '/std:c++20', '/EHsc', '/utf-8', '/bigobj', '/MP', '/wd4068', '/wd4244', '/c', '/FImsvc_compat.h'
+) + ($IncludeDirs | ForEach-Object { '/I' + $_ })
 
 $ClHead = 'cl /nologo /std:c++20 /EHsc /utf-8 /bigobj /MP /wd4068 /wd4244 /c /FImsvc_compat.h ' + ($IncludeArgs -join ' ')
 $Link = 'link /nologo /Brepro /out:"' + $Exe + '"'
@@ -114,13 +132,17 @@ $ProbeKeyFile = Join-Path $BuildDir 'sched_probe.key'
 $ProbeKey = (Get-FileHash -LiteralPath $ProbeSource -Algorithm SHA256).Hash.ToLowerInvariant()
 
 function Build-Probe {
-    $ProbeCmd = Join-Path $BuildDir 'probe.cmd'
-    $Cmd2 = "@echo off`r`ncall `"$Vcvars`" >nul`r`n$ClHead /Fo`"$ProbeObj`" `"$ProbeSource`"`r`nif errorlevel 1 exit /b %errorlevel%`r`n$ProbeLink`r`n"
-    Set-Content -LiteralPath $ProbeCmd -Value $Cmd2 -Encoding ascii
-    $ProbeOutput = & cmd.exe /d /s /c "`"$ProbeCmd`"" 2>&1
+    $ProbeClArgs = $ClCompileBase + @("/Fo$ProbeObj", $ProbeSource)
+    $ProbeOutput = & cl.exe @ProbeClArgs 2>&1
     if ($LASTEXITCODE -ne 0) {
         $ProbeOutput | Select-Object -First 40 | ForEach-Object { Write-Host $_ }
-        throw "sim_sched_probe build failed with exit code $LASTEXITCODE"
+        throw "sim_sched_probe compile failed with exit code $LASTEXITCODE"
+    }
+    $ProbeLinkArgs = @('/nologo', '/Brepro', "/out:$ProbeExe", (Join-Path $ObjDir 'scheduler.obj'), $ProbeObj)
+    $ProbeLinkOutput = & link.exe @ProbeLinkArgs 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        $ProbeLinkOutput | Select-Object -First 40 | ForEach-Object { Write-Host $_ }
+        throw "sim_sched_probe link failed with exit code $LASTEXITCODE"
     }
     if (-not (Test-Path -LiteralPath $ProbeExe)) {
         throw "Probe build reported success but $ProbeExe is missing."
@@ -156,7 +178,7 @@ if (-not $FullBuild) {
     if (-not (Test-Path -LiteralPath $ManifestFile) -or -not (Test-Path -LiteralPath $Exe)) {
         $FullBuild = $true
     } else {
-        $OldLines = @(Get-Content -LiteralPath $ManifestFile)
+        $OldLines = @(Get-Content -LiteralPath $ManifestFile -Encoding UTF8)
         if ($OldLines.Count -lt 3 -or $OldLines[0] -ne $Rule -or $OldLines[1] -ne ('clhead=' + $ClHead) -or $OldLines[2] -ne ('link=' + $Link)) {
             $FullBuild = $true
         } else {
@@ -221,18 +243,24 @@ if ($CompileList.Count -eq 0 -and -not $FullBuild) {
     exit 0
 }
 
-$SourceArgs = $CompileList | ForEach-Object { '"' + $_ + '"' }
-$Cl = $ClHead + ' /Fo"' + $ObjDir + '\\" ' + ($SourceArgs -join ' ')
-$Cmd = "@echo off`r`ncall `"$Vcvars`" >nul`r`n$Cl`r`nif errorlevel 1 exit /b %errorlevel%`r`n$Link $($AllObjs -join ' ')`r`n"
-Set-Content -LiteralPath $CmdFile -Value $Cmd -Encoding ascii
-
-$Output = & cmd.exe /d /s /c "`"$CmdFile`"" 2>&1
-$Exit = $LASTEXITCODE
-$Output | Set-Content -LiteralPath $LogFile -Encoding utf8
-
-if ($Exit -ne 0) {
-    $Output | Select-Object -First 80 | ForEach-Object { Write-Host $_ }
-    Write-Error "sim_brain build failed with exit code $Exit. Full log: $LogFile"
+$BuildOutput = @()
+foreach ($Source in $CompileList) {
+    $ClArgs = $ClCompileBase + @("/Fo$($ObjFor[$Source])", $Source)
+    $StepOutput = & cl.exe @ClArgs 2>&1
+    $BuildOutput += $StepOutput
+    if ($LASTEXITCODE -ne 0) {
+        $BuildOutput | Set-Content -LiteralPath $LogFile -Encoding utf8
+        $BuildOutput | Select-Object -First 80 | ForEach-Object { Write-Host $_ }
+        throw "sim_brain compile failed with exit code $LASTEXITCODE. Full log: $LogFile"
+    }
+}
+$LinkArgs = @('/nologo', '/Brepro', "/out:$Exe") + ($Sources | ForEach-Object { $ObjFor[$_] })
+$LinkOutput = & link.exe @LinkArgs 2>&1
+$BuildOutput += $LinkOutput
+$BuildOutput | Set-Content -LiteralPath $LogFile -Encoding utf8
+if ($LASTEXITCODE -ne 0) {
+    $LinkOutput | Select-Object -First 80 | ForEach-Object { Write-Host $_ }
+    throw "sim_brain link failed with exit code $LASTEXITCODE. Full log: $LogFile"
 }
 
 Build-Probe
@@ -247,7 +275,8 @@ foreach ($Source in $Sources) {
     }
 }
 
-Set-Content -LiteralPath $ManifestFile -Value $ManifestText -Encoding ascii -NoNewline
+# critical: manifest rule lines embed workspace paths; ASCII encoding mangles non-ASCII paths (Tài -> T?) and forces a spurious full rebuild on every run
+[IO.File]::WriteAllText($ManifestFile, $ManifestText, (New-Object Text.UTF8Encoding($false)))
 $Hash = (Get-FileHash -LiteralPath $Exe -Algorithm SHA256).Hash.ToLowerInvariant()
 Set-Content -LiteralPath (Join-Path $BuildDir 'sim_brain.sha256') -Value $Hash -Encoding ascii
 $ProbeHash = (Get-FileHash -LiteralPath $ProbeExe -Algorithm SHA256).Hash.ToLowerInvariant()

@@ -11,6 +11,7 @@ import socket
 import struct
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -19,6 +20,7 @@ from ipc import protocol
 from host.world import World
 
 NO_WAKE = 0xFFFFFFFF
+HANDSHAKE_TIMEOUT_S = 30
 
 AUTON_ROUTINES = (
     "goalRushRed",
@@ -126,6 +128,7 @@ def run_session(
     server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     server.bind(("127.0.0.1", 0))
     server.listen(1)
+    server.settimeout(HANDSHAKE_TIMEOUT_S)
     port = server.getsockname()[1]
     brain = subprocess.Popen(
         [brain_exe, "--port", str(port)],
@@ -133,9 +136,25 @@ def run_session(
         stderr=subprocess.STDOUT,
         text=True,
     )
+    stdout_lines = []
+
+    def drain_brain_stdout():
+        while True:
+            line = brain.stdout.readline()
+            if not line:
+                break
+            stdout_lines.append(line)
+
+    drain_thread = threading.Thread(target=drain_brain_stdout, daemon=True)
+    drain_thread.start()
     try:
-        conn, _ = server.accept()
+        # critical: the brain's stdout pipe must be drained during the run; a verbose auton fills it and deadlocks the brain mid-printf
+        try:
+            conn, _ = server.accept()
+        except socket.timeout:
+            raise RuntimeError("brain never connected: " + "".join(stdout_lines)) from None
         conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        conn.settimeout(HANDSHAKE_TIMEOUT_S)
         hello = protocol.Hello.unpack(recv_exact(conn, protocol.HELLO_SIZE))
         if hello.magic != protocol.MAGIC or hello.version != protocol.VERSION or hello.kind != protocol.KIND_HELLO:
             raise ValueError(f"bad hello from brain: {hello}")
@@ -233,7 +252,8 @@ def run_session(
     finally:
         if brain.poll() is None:
             brain.wait(timeout=30)
-        brain_stdout = brain.stdout.read() if brain.stdout else ""
+        drain_thread.join(timeout=5)
+        brain_stdout = "".join(stdout_lines)
         server.close()
     return {
         "end_reason": end_reason,

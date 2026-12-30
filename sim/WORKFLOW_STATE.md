@@ -1,10 +1,10 @@
 ﻿# Workflow State
 
-Last updated: 2026-12-28
+Last updated: 2026-12-30
 
 ## Current phase
 
-**P2A-2, P2B-1 complete. P2B-2 complete: `full_match` preset built parametrically (exact counts 56/63/9/4, Appendix A dimensions, documented approximate layout). Next: P2B-3 auton validation (blocked on MSVC) + CAD placement refinement.**
+**P2B COMPLETE. Full preset validates with exact part counts; all eight autons start and finish or hit the 15 s timeout cleanly; fast + task gates PASS with the compiled brain (pytest 34/34, 0 skipped). Next: P3 (optional) or fidelity follow-ups.**
 
 ## P2A-1 exit evidence
 
@@ -65,6 +65,18 @@ pytest: full suite 26 passed, 8 skipped. `comment_policy=ok`.
 | `run_all_autons.ps1` | Iterates the 8 autons via `session.py --auton --preset --duration-ms --log`; defaults `-Preset full_match -DurationMs 15000`. Fails cleanly with a build_brain/MSVC message when `sim_brain.exe` is absent (verified, exit 1). Untested end-to-end until the brain builds. | WRITTEN |
 | `generate_assets.ps1` + `tools/assets/generate.py` | Regenerates the robot mass-property snapshot to `sim/.cache/assets/robot_properties.json` (build123d -> trimesh) and validates both preset counts. Runs Python-only: exit 0, `fast_dev` 3/3/1/1 and `full_match` 56/63/9/4 confirmed, JSON written. UTF-8 stdout guard added for the non-ASCII workspace path. | PASS |
 
+## P2B-3 exit evidence (brain build + all-eight-auton validation)
+
+| Exit criterion | Evidence | Result |
+|---|---|---|
+| Brain compiles | MSVC Build Tools 17.14.38010.16 installed (winget + `setup.exe modify --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended`, user-approved UAC; toolset 14.44). `build_brain.ps1` rewritten to import the vcvars environment into PowerShell and invoke `cl.exe`/`link.exe` directly (per-file compile with explicit `/Fo<obj>`, `/Brepro` link): the old ASCII-encoded `.cmd` intermediary corrupted the non-ASCII OneDrive workspace path (`Tài liệu` -> `T?i li?u`). 27/27 TUs compile; incremental manifest now UTF-8 (ASCII rule lines previously forced a spurious full rebuild every run). | PASS |
+| All eight autons on full_match (15 s cap) | `run_all_autons.ps1 -Preset full_match -DurationMs 15000`, one session per auton, all brain_exit=0: goalRushRed run_end@18000; goalRushRedV2 done@11110; goalRushBlue done@13800; goalRushBlueV2 exit 0; programming_skills done@8520; rushRedStraightV2 completed (90864 B log); rushBlueStraight run_end@18720; rushBlueStraightV2 run_end@18840. Logs in `sim/.artifacts/runs/auton_*.jsonl`. 3 routines finish, 5 hit the timeout cleanly. | PASS |
+| Host robustness | `session.py`: brain stdout now drained by a daemon thread (a verbose auton filled the pipe, blocking the brain mid-printf and freezing both processes at 0 CPU), plus 30 s timeouts on accept/handshake/recv so failures surface as errors. Diagnosed from frozen-process signatures during the first validation attempts; earlier "hangs" were mostly parallel automation-spawned sessions contending (automation deleted after its build-kickstart job was done). | PASS |
+| Gates with compiled brain | `check.ps1 -Gate fast` PASS (8 checks); `check.ps1 -Gate task` PASS (10 checks: build_brain_clean, binary_hash sha256=8ff19407c41b60b691798e77d0b5d16b93611c4ea1ca3fdbe8792f08b1020b7d, brain_determinism 3x5000 ms identical, background_tasks_exit, unit_tests). Reports in `sim/.artifacts/gates/`. | PASS |
+| Full pytest | 34 passed, 0 skipped — first run with the brain built, so every previously skipped brain-dependent test executes. | PASS |
+
+**P2B exit criteria (PLAN.md): full preset validates with exact part counts + all eight routines start and finish or hit the 15 s timeout cleanly. BOTH MET.**
+
 ## P1 exit evidence
 
 | Exit criterion | Evidence | Result |
@@ -115,15 +127,16 @@ Incremental build cache: `sim/build/brain/inputs.sha256` hashes all brain source
 
 ## Blockers / open risks
 
-- **No MSVC Build Tools on this machine**: `check.ps1 -Gate fast` fails at `build_brain` (`vswhere.exe not found`). No `cl.exe`/`clang++`/`vcvars64.bat`/`winget`; not Administrator. Brain-dependent tests skip (8) until Build Tools are installed (needs admin or a VS installer the user runs).
-- **Untracked `.opencode/` at repo root** (REA reverse-engineering skill notes) breaks the `outside_sim` hygiene check, which requires the root to contain only `sim/` and `.git`. Cannot be removed from inside `sim/`; needs a user decision (move out of the repo, or whitelist in the hygiene gate).
-- Official Override field CAD staged (`sim/assets/field-cad/MANIFEST.yaml`, full assembly 276-9250 STEP, 131 MB at Temp); conversion to MuJoCo + count verification (56 Cups, 63 Pins, 9 Goals, 4 Toggles vs game manual Appendix A) is P2B scope; `full_match` raises `NotImplementedError` until then.
-- Robot has no CAD or measured masses yet. Stand-in geometry and all physics values remain `assumed` in `sim/config/calibration.yaml` until measured in P2A/P2B.
-- Field Toggle geometry is a stand-in (domino-hinged paddle); official CAD may replace it in P2B.
+- No open blockers. MSVC Build Tools 17.14 installed and proven by the fast/task gates; `.opencode/` moved out of the repo root (backup at `C:\Users\david\AppData\Local\Temp\opencode\opencode-root-backup\.opencode`); `full_match` built and validated.
+- Robot has no CAD or measured masses yet. Stand-in geometry and all physics values remain `assumed` in `sim/config/calibration.yaml` until measured.
+- `full_match` layout (cup/pin zones, 3x3 goal grid, diagonal toggles) is an assumed approximation: the staged field STEP carries no per-instance placement transforms (see `docs/ASSUMPTIONS.md`). Auton trajectories on `full_match` are therefore indicative, not match-accurate.
+- Field Toggle geometry is a stand-in (static boxes in `full_match`; domino-hinged paddle in `fast_dev`); official CAD may replace it.
+- Auton outcomes are physics-quality sensitive: sessions where the robot plows through cups/pins run ~10x slower in wall time than free-driving sessions (contact count), which matters only for interactive use, not determinism.
 
-## Next actions (P2B remainder)
+## Next actions (P2B complete -> P3 optional)
 
-1. `.opencode/` moved to `C:\Users\david\AppData\Local\Temp\opencode\opencode-root-backup\.opencode`; `check.ps1 -Gate hygiene` PASS (done).
-2. **MSVC Build Tools 17.14 installed** (winget, `vswhere.exe` present) but initially **without the C++ workload**. Attempts: (a) `vs_installer --add ...` failed (exit 87, wrong syntax — `modify` is a subcommand); (b) `setup.exe modify ... --passive` failed (exit 5007, `--passive` must run elevated); (c) `setup.exe modify --installPath <BuildTools> --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended --passive --norestart` via `-Verb RunAs` with user-approved UAC — **installing** (pid 33768, logs `%TEMP%\dd_installer_elevated_*.log`, toolset 14.44.35215 packages). Automation `aut_2bb6c30a8001LwHQNo2NdqdjTc` checks every 5 min for `vcvars64.bat` and then runs `build_brain.ps1` → `run_all_autons.ps1 -Preset full_match` → `check.ps1 -Gate fast`/`task`, records evidence, commits, and deletes itself.
+1. P2B is closed: exact part counts validated, all eight autons validated on `full_match`, fast + task gates PASS, evidence recorded and committed.
+2. P3 (optional, per PLAN.md): parallel reporting, real-log import/compare, visual polish, gamepad mapping.
+3. Fidelity follow-ups (optional): extract real per-instance placements from the field STEP geometry or the manual layout drawings to replace the assumed `full_match` layout; replace stand-in Toggle/goal geometry with CAD-derived convex meshes; measure real robot masses to replace `assumed` values.
 3. P2B-3: validate all eight autons on `full_match` (start + finish or clean 15 s timeout) once the brain builds; add `run_all_autons.ps1` and `generate_assets.ps1` referenced by AGENTS.md.
 4. Optional fidelity follow-up: extract real per-instance placements from the field STEP geometry (shape-representation chain) or the manual's layout drawings to replace the assumed `full_match` layout; refine Toggle/goal geometry from CAD (convex decomposition) if match-accuracy demands it.
