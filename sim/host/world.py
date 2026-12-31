@@ -11,6 +11,8 @@ Port map (gain = sign of the robot.yaml port entry, the wiring mirror):
   toggler  2     -> rear paddle hinge, ratio 6 (red cartridge), red cartridge
 Optical sensor is assumed front-mounted: red props inside a forward cone report
 hue 0 with proximity from distance, everything else reports the neutral hue.
+`match.heading_offset_deg` only offsets the reported IMU heading/yaw; the
+physical robot pose and all dynamics are unchanged.
 """
 from __future__ import annotations
 
@@ -121,11 +123,23 @@ _XML_TEMPLATE = """
 class World:
     """Physics world producing Frame sensor fields from joints, IMU, and props."""
 
-    def __init__(self, sim_dir: Path | None = None, preset: str | None = None) -> None:
+    def __init__(
+        self,
+        sim_dir: Path | None = None,
+        preset: str | None = None,
+        heading_offset_deg: float | None = None,
+    ) -> None:
         sim_dir = Path(sim_dir) if sim_dir else Path(__file__).resolve().parents[1]
         self._sim_dir = sim_dir
         calib = yaml.safe_load((sim_dir / "config" / "calibration.yaml").read_text())
         self.calib = calib
+        match_cfg = calib.get("match") or {}
+        if not isinstance(match_cfg, dict):
+            raise ValueError("calibration match section must be a mapping")
+        offset = match_cfg.get("heading_offset_deg", 0.0) if heading_offset_deg is None else heading_offset_deg
+        self.heading_offset_deg = float(offset)
+        if not -180.0 <= self.heading_offset_deg <= 180.0:
+            raise ValueError("heading_offset_deg must be within [-180, 180]")
         requested_preset = preset if preset is not None else calib.get("field", {}).get("preset")
         self.preset = field_build.resolve_preset(requested_preset)
         self.timestep_s = float(calib["timestep_s"])
@@ -378,7 +392,8 @@ class World:
         w, x, y, z = quaternion
         forward_y = 2.0 * (w * z + x * y)
         forward_x = 1.0 - 2.0 * (y * y + z * z)
-        yaw_ccw_deg = math.degrees(math.atan2(forward_y, forward_x))
+        physical_yaw_ccw_deg = math.degrees(math.atan2(forward_y, forward_x))
+        yaw_ccw_deg = physical_yaw_ccw_deg - self.heading_offset_deg
         heading = (-yaw_ccw_deg) % 360.0
         noise = float(self.rng.normal(0.0, self.imu_noise_deg))
         chassis_dof = self.model.jnt_dofadr[self.model.body_jntadr[self._chassis_bid]]

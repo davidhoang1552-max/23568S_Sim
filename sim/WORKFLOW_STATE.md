@@ -1,10 +1,19 @@
 ﻿# Workflow State
 
-Last updated: 2026-12-30
+Last updated: 2026-12-31
 
 ## Current phase
 
-**P2B COMPLETE. Full preset validates with exact part counts; all eight autons start and finish or hit the 15 s timeout cleanly; fast + task gates PASS with the compiled brain (pytest 34/34, 0 skipped). Next: P3 (optional) or fidelity follow-ups.**
+**P2B COMPLETE, P3 IN PROGRESS. Viewer delivered (`6dc883b`); VSim 2 surveyed observation-only (no code/assets copied) and the match-rules feature adopted. fast + task gates PASS with the compiled brain; full pytest 40 passed, 0 skipped. Next P3 options: results reporting, replay recording/playback, real-log import/compare, camera overlays, gamepad mapping.**
+
+## P3 evidence (viewer + VSim 2-inspired match rules)
+
+| Item | Evidence | Result |
+|---|---|---|
+| Live MuJoCo viewer (`6dc883b`) | `session.py --view` / `run_sim.ps1 -View` uses `mujoco.viewer.launch_passive` synced after each lock-step state; live demo goalRushRed on full_match exit 0; offscreen render test for both presets. | PASS |
+| VSim 2 survey | https://vsim.robostem.org/override inspected observation-only via in-app browser (UI/behavior only; proprietary notice forbids copying/deobfuscation/RE, nothing extracted). Menu/settings/auton-creator/in-match HUD/auton & skills flows captured in session notes. | DONE (observation only) |
+| Match rules (`host/match.py`, `calibration.yaml match:`) | Knobs mirroring the VSim setup menu: `enabled` (default false preserves legacy single-phase sessions), `autonomous_enabled`, `auton_ms` 15000, `driver_ms` 105000, `infinite_time`, `heading_offset_deg`. `build_schedule` produces disabled/autonomous/driver phases with duration cap or infinite tail; `session.py` drives FRAME_DISABLED/AUTONOMOUS flags and RUN_END from the schedule, logs `phase` per state, returns `match` + `schedule` summaries; `World.heading_offset_deg` offsets only reported IMU heading/yaw (pose/physics unchanged, asserted in test). CLI: `--match`, `--no-autonomous-period`, `--auton-ms`, `--driver-ms`, `--infinite-time`, `--heading-offset-deg`; `run_sim.ps1` equivalents. `test_match.py` 5 tests; smoke `run_sim.ps1 -Match -NoAutonPeriod -HeadingOffsetDeg 15 -DurationMs 500` exit 0, log phase=driver. | PASS |
+| Gates (2026-12-31) | `sim\scripts\check.ps1 -Gate fast` exit 0 PASS (8 checks); `sim\scripts\check.ps1 -Gate task` exit 0 PASS (9 checks incl. clean build, binary hash `8ff19407c41b60b691798e77d0b5d16b93611c4ea1ca3fdbe8792f08b1020b7d`, determinism 3x5000 ms identical); reports in `sim/.artifacts/gates/fast.json`, `task.json`. Full pytest `sim\.venv\Scripts\python.exe -m pytest sim\tests -q -p no:cacheprovider` -> 40 passed, 0 skipped. | PASS |
 
 ## P2A-1 exit evidence
 

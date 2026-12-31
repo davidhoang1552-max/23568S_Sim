@@ -11,6 +11,10 @@ Calibration is simulation-only for P0. `sim/config/calibration.yaml` holds initi
 - Compliance: fit from claw grip slip and Toggle flip success over a range of approach offsets.
 - Sensor noise: fit IMU heading drift and optical detection latency from stationary and known-motion logs.
 
+## Match rules
+
+`sim/config/calibration.yaml` `match:` holds the session match-rule knobs: `enabled` (off keeps the legacy single-phase `--autonomous` / `--duration-ms` behavior), `autonomous_enabled`, `auton_ms`, `driver_ms`, `infinite_time`, and `heading_offset_deg`. They are host-side rules; `heading_offset_deg` only shifts the reported IMU heading/yaw and does not alter physics. CLI overrides live on `session.py` (`--match`, `--no-autonomous-period`, `--auton-ms`, `--driver-ms`, `--infinite-time`, `--heading-offset-deg`) and `run_sim.ps1` (`-Match`, `-NoAutonPeriod`, `-AutonMs`, `-DriverMs`, `-InfiniteTime`, `-HeadingOffsetDeg`). Each session log record carries its `phase` (`disabled`, `autonomous`, `driver`, `ended`).
+
 ## Real-log format
 
 Future logs are JSONL records with monotonic time in milliseconds and fields for wheel encoder ticks, IMU heading, optical hue, controller axes/buttons, and optionally current. The importer compares the same metrics computed from simulator recordings; it never modifies robot code.

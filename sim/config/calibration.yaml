@@ -4,6 +4,14 @@ timestep_s: 0.002
 seed: 23568
 field:
   preset: fast_dev
+match:
+  enabled: false
+  autonomous_enabled: true
+  auton_ms: 15000
+  driver_ms: 105000
+  infinite_time: false
+  heading_offset_deg: 0.0
+  provenance: match rules mirror the Override/VSim 2 setup menu; disabled keeps legacy single-phase sessions
 power:
   drivetrain_watts_max: 55
   total_watts_max: 88

@@ -17,6 +17,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from ipc import protocol
+from host.match import (
+    PHASE_AUTONOMOUS,
+    PHASE_DISABLED,
+    MatchRules,
+    build_schedule,
+)
 from host.world import World
 
 NO_WAKE = 0xFFFFFFFF
@@ -111,7 +117,7 @@ def selection_end_ms(index: int) -> int:
 def run_session(
     brain_exe: str,
     autonomous: bool = False,
-    duration_ms: int = 3000,
+    duration_ms: int | None = None,
     log_path: Path | None = None,
     keyboard: bool = False,
     max_states: int = 200000,
@@ -120,12 +126,25 @@ def run_session(
     preset: str | None = None,
     auton: str | None = None,
     view: bool = False,
+    match_overrides: dict | None = None,
 ) -> dict:
     selected_index = None if auton is None else auton_index(auton)
     if world is None:
         world = World(preset=preset)
     elif preset is not None and world.preset != preset:
         raise ValueError(f"world preset {world.preset!r} does not match requested {preset!r}")
+    rules = MatchRules.from_config(world.calib)
+    if match_overrides:
+        rules = rules.with_overrides(**match_overrides)
+    world.heading_offset_deg = rules.heading_offset_deg
+    autonomous_requested = bool(autonomous or selected_index is not None)
+    selection_end = selection_end_ms(selected_index) if selected_index is not None else 0
+    schedule = build_schedule(
+        rules,
+        selection_end_ms=selection_end,
+        autonomous_requested=autonomous_requested,
+        duration_ms=duration_ms,
+    )
     server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     server.bind(("127.0.0.1", 0))
     server.listen(1)
@@ -169,9 +188,7 @@ def run_session(
             raise ValueError("size mismatch with brain")
         conn.sendall(protocol.Welcome().pack())
 
-        base_flags = (protocol.FRAME_CONNECTED | protocol.FRAME_AUTONOMOUS) if (autonomous or selected_index is not None) else 0
-        selection_end = selection_end_ms(selected_index) if selected_index is not None else 0
-        run_end_ms = selection_end + duration_ms
+        base_flags = (protocol.FRAME_CONNECTED | protocol.FRAME_AUTONOMOUS) if autonomous_requested else 0
         seq = 0
         now_ms = 0
         states = 0
@@ -179,13 +196,17 @@ def run_session(
         log_file = log_path.open("w", encoding="ascii") if log_path else None
         try:
             while True:
-                if now_ms < selection_end:
+                phase = schedule.phase_at(now_ms)
+                if phase == PHASE_DISABLED:
                     flags = protocol.FRAME_CONNECTED | protocol.FRAME_DISABLED
-                    digital_mask = selection_mask(selected_index, now_ms)
+                    digital_mask = selection_mask(selected_index or 0, now_ms) if selected_index is not None else 0
                     analog = (0, 0, 0, 0)
                 else:
-                    flags = base_flags
-                    if now_ms >= run_end_ms:
+                    if rules.enabled:
+                        flags = protocol.FRAME_CONNECTED | (protocol.FRAME_AUTONOMOUS if phase == PHASE_AUTONOMOUS else 0)
+                    else:
+                        flags = base_flags
+                    if schedule.end_ms is not None and now_ms >= schedule.end_ms:
                         flags |= protocol.FRAME_RUN_END
                     if inputs_fn is not None:
                         digital_mask, analog = inputs_fn(seq, now_ms)
@@ -233,6 +254,7 @@ def run_session(
                                 "mv": list(state.motor_mv),
                                 "adi": state.adi_out,
                                 "wake": state.next_wake_ms,
+                                "phase": phase,
                             },
                             separators=(",", ":"),
                         )
@@ -274,6 +296,8 @@ def run_session(
         "brain_output": (brain_stdout or "").strip(),
         "preset": world.preset,
         "auton": auton,
+        "match": rules.to_summary(),
+        "schedule": schedule.to_summary(),
     }
 
 
@@ -284,13 +308,34 @@ def main() -> int:
     parser.add_argument("--preset", default=None, help="field preset name (default: calibration.yaml field.preset)")
     parser.add_argument("--auton", default=None, help="auton routine name to select over the disabled D-pad protocol")
     parser.add_argument("--view", action="store_true", help="open a live MuJoCo viewer window during the run")
-    parser.add_argument("--duration-ms", type=int, default=3000)
+    parser.add_argument("--duration-ms", type=int, default=None, help="optional cap in ms (default 3000 unless match rules are enabled)")
     parser.add_argument("--keyboard", action="store_true", help="read WASD/IK/JL as controller input")
     parser.add_argument("--log", default=None, help="write per-state command log to this path")
+    parser.add_argument("--match", action="store_true", help="use match rules from calibration.yaml (autonomous + driver periods)")
+    parser.add_argument("--no-autonomous-period", action="store_true", help="match rule: skip the autonomous period")
+    parser.add_argument("--auton-ms", type=int, default=None, help="match rule: autonomous period length")
+    parser.add_argument("--driver-ms", type=int, default=None, help="match rule: driver period length")
+    parser.add_argument("--infinite-time", action="store_true", help="match rule: no automatic match end")
+    parser.add_argument("--heading-offset-deg", type=float, default=None, help="match rule: IMU heading presentation offset")
     args = parser.parse_args()
     log_path = Path(args.log) if args.log else None
     if log_path:
         log_path.parent.mkdir(parents=True, exist_ok=True)
+    overrides: dict = {}
+    if args.match:
+        overrides["enabled"] = True
+    if args.no_autonomous_period:
+        overrides["autonomous_enabled"] = False
+    if args.auton_ms is not None:
+        overrides["auton_ms"] = args.auton_ms
+    if args.driver_ms is not None:
+        overrides["driver_ms"] = args.driver_ms
+    if args.infinite_time:
+        overrides["infinite_time"] = True
+    if args.heading_offset_deg is not None:
+        overrides["heading_offset_deg"] = args.heading_offset_deg
+    if overrides and "enabled" not in overrides:
+        overrides["enabled"] = True
     summary = run_session(
         args.brain,
         autonomous=args.autonomous,
@@ -300,6 +345,7 @@ def main() -> int:
         preset=args.preset,
         auton=args.auton,
         view=args.view,
+        match_overrides=overrides or None,
     )
     print(
         f"session end={summary['end_reason']} states={summary['states']} "
