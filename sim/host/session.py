@@ -17,6 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from ipc import protocol
+from host.controls import ControlsConfig, GamepadReader, apply_gamepad_state, parse_keyboard_keys
 from host.match import (
     PHASE_AUTONOMOUS,
     PHASE_DISABLED,
@@ -24,6 +25,7 @@ from host.match import (
     build_schedule,
 )
 from host.telemetry import make_record
+from host.view import CAMERA_PRESETS, ViewerState, camera_preset
 from host.world import World
 
 NO_WAKE = 0xFFFFFFFF
@@ -72,20 +74,16 @@ def recv_exact(conn: socket.socket, size: int) -> bytes:
     return bytes(chunks)
 
 
-def keyboard_inputs() -> tuple[int, tuple[int, int, int, int]]:
+def keyboard_inputs(config: ControlsConfig | None = None) -> tuple[int, tuple[int, int, int, int]]:
     import msvcrt
 
-    digital = 0
-    analog = [0, 0, 0, 0]
+    chars = ""
     while msvcrt.kbhit():
-        key = msvcrt.getwch().lower()
+        key = msvcrt.getwch()
         if key == "\x1b":
             raise KeyboardInterrupt
-        digital |= KEY_DIGITAL.get(key, 0)
-        if key in KEY_ANALOG:
-            channel, value = KEY_ANALOG[key]
-            analog[channel] = value
-    return digital, tuple(analog)
+        chars += key
+    return parse_keyboard_keys(chars, config)
 
 
 def auton_index(auton: str) -> int:
@@ -129,6 +127,10 @@ def run_session(
     view: bool = False,
     match_overrides: dict | None = None,
     telemetry_path: Path | None = None,
+    controls: ControlsConfig | None = None,
+    gamepad: bool | None = None,
+    camera: str | None = None,
+    hud: bool | None = None,
 ) -> dict:
     selected_index = None if auton is None else auton_index(auton)
     if world is None:
@@ -139,6 +141,14 @@ def run_session(
     if match_overrides:
         rules = rules.with_overrides(**match_overrides)
     world.heading_offset_deg = rules.heading_offset_deg
+    controls_cfg = controls or ControlsConfig.from_config(world.calib)
+    gamepad_enabled = bool(controls_cfg.gamepad["enabled"]) if gamepad is None else bool(gamepad)
+    gamepad_reader = GamepadReader() if gamepad_enabled else None
+    view_cfg = world.calib.get("view") if isinstance(world.calib, dict) else None
+    if not isinstance(view_cfg, dict):
+        view_cfg = {}
+    chosen_camera = camera_preset(camera if camera is not None else view_cfg.get("camera", "field"))
+    chosen_hud = bool(view_cfg.get("hud", True)) if hud is None else bool(hud)
     autonomous_requested = bool(autonomous or selected_index is not None)
     selection_end = selection_end_ms(selected_index) if selected_index is not None else 0
     schedule = build_schedule(
@@ -170,10 +180,13 @@ def run_session(
     drain_thread = threading.Thread(target=drain_brain_stdout, daemon=True)
     drain_thread.start()
     viewer = None
+    view_state = None
     if view:
         import mujoco.viewer
 
-        viewer = mujoco.viewer.launch_passive(world.model, world.data)
+        view_state = ViewerState(world, chosen_camera, chosen_hud)
+        viewer = mujoco.viewer.launch_passive(world.model, world.data, key_callback=view_state.handle_key)
+        view_state.attach(viewer)
         viewer.sync()
     try:
         # critical: the brain's stdout pipe must be drained during the run; a verbose auton fills it and deadlocks the brain mid-printf
@@ -211,12 +224,23 @@ def run_session(
                         flags = base_flags
                     if schedule.end_ms is not None and now_ms >= schedule.end_ms:
                         flags |= protocol.FRAME_RUN_END
+                    digital_mask, analog = 0, (0, 0, 0, 0)
                     if inputs_fn is not None:
                         digital_mask, analog = inputs_fn(seq, now_ms)
-                    elif keyboard:
-                        digital_mask, analog = keyboard_inputs()
                     else:
-                        digital_mask, analog = 0, (0, 0, 0, 0)
+                        if keyboard:
+                            digital_mask, analog = keyboard_inputs(controls_cfg)
+                        if gamepad_reader is not None:
+                            reading = gamepad_reader.poll()
+                            if reading is not None:
+                                pad_digital, pad_analog = apply_gamepad_state(
+                                    controls_cfg, reading[0], reading[1]
+                                )
+                                digital_mask |= pad_digital
+                                analog = tuple(
+                                    current if abs(current) >= abs(pad) else pad
+                                    for current, pad in zip(analog, pad_analog)
+                                )
                 sensors = world.sample_frame()
                 frame = protocol.Frame(
                     seq=seq,
@@ -290,8 +314,15 @@ def run_session(
                 world.step_to(target)
                 now_ms = target
                 seq += 1
-                if viewer is not None and viewer.is_running():
-                    viewer.sync()
+                if view_state is not None:
+                    view_state.sync(
+                        phase=phase,
+                        t_ms=state.time_ms,
+                        sensors=sensors,
+                        motor_mv=state.motor_mv,
+                        adi_out=state.adi_out,
+                        action=auton,
+                    )
         finally:
             if log_file:
                 log_file.close()
@@ -327,7 +358,11 @@ def main() -> int:
     parser.add_argument("--auton", default=None, help="auton routine name to select over the disabled D-pad protocol")
     parser.add_argument("--view", action="store_true", help="open a live MuJoCo viewer window during the run")
     parser.add_argument("--duration-ms", type=int, default=None, help="optional cap in ms (default 3000 unless match rules are enabled)")
-    parser.add_argument("--keyboard", action="store_true", help="read WASD/IK/JL as controller input")
+    parser.add_argument("--keyboard", action="store_true", help="read mapped keyboard keys as controller input")
+    parser.add_argument("--gamepad", action="store_true", help="read a gamepad through the mapped joystick backend")
+    parser.add_argument("--controls", default=None, help="controls mapping YAML override path")
+    parser.add_argument("--camera", choices=CAMERA_PRESETS, default=None, help="viewer camera preset")
+    parser.add_argument("--no-hud", action="store_true", help="disable the viewer HUD overlay")
     parser.add_argument("--log", default=None, help="write per-state command log to this path")
     parser.add_argument("--telemetry", default=None, help="write per-state pose/sensor telemetry JSONL to this path")
     parser.add_argument("--match", action="store_true", help="use match rules from calibration.yaml (autonomous + driver periods)")
@@ -358,6 +393,7 @@ def main() -> int:
         overrides["heading_offset_deg"] = args.heading_offset_deg
     if overrides and "enabled" not in overrides:
         overrides["enabled"] = True
+    controls_cfg = ControlsConfig.from_yaml(Path(args.controls)) if args.controls else None
     summary = run_session(
         args.brain,
         autonomous=args.autonomous,
@@ -369,6 +405,10 @@ def main() -> int:
         view=args.view,
         match_overrides=overrides or None,
         telemetry_path=telemetry_path,
+        controls=controls_cfg,
+        gamepad=True if args.gamepad else None,
+        camera=args.camera,
+        hud=False if args.no_hud else None,
     )
     print(
         f"session end={summary['end_reason']} states={summary['states']} "

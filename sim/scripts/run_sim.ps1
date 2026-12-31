@@ -12,7 +12,12 @@ param(
     [string]$Auton,
     [int]$DurationMs = 0,
     [string]$Log,
-    [string]$Telemetry
+    [string]$Telemetry,
+    [switch]$Gamepad,
+    [string]$Controls,
+    [ValidateSet('field', 'top', 'robot', 'free')]
+    [string]$Camera,
+    [switch]$NoHud
 )
 
 $ErrorActionPreference = 'Stop'
@@ -37,6 +42,10 @@ if ($Preset) { $SessionArgs += @('--preset', $Preset) }
 if ($Auton) { $SessionArgs += @('--auton', $Auton) }
 if ($Log) { $SessionArgs += @('--log', $Log) }
 if ($Telemetry) { $SessionArgs += @('--telemetry', $Telemetry) }
+if ($Gamepad) { $SessionArgs += '--gamepad' }
+if ($Controls) { $SessionArgs += @('--controls', $Controls) }
+if ($Camera) { $SessionArgs += @('--camera', $Camera) }
+if ($NoHud) { $SessionArgs += '--no-hud' }
 
 & $Python @SessionArgs
 exit $LASTEXITCODE

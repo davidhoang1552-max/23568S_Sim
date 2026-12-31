@@ -12,6 +12,32 @@ match:
   infinite_time: false
   heading_offset_deg: 0.0
   provenance: match rules mirror the Override/VSim 2 setup menu; disabled keeps legacy single-phase sessions
+view:
+  camera: field
+  hud: true
+controls:
+  keyboard:
+    forward: ["w"]
+    backward: ["s"]
+    left: ["a"]
+    right: ["d"]
+    digital_l1: ["j"]
+    digital_l2: ["l"]
+    digital_r1: ["i"]
+    digital_r2: ["k"]
+  gamepad:
+    enabled: false
+    deadzone: 0.15
+    analog:
+      "0": {axis: 1, invert: true}
+      "1": {axis: 0, invert: false}
+      "2": {axis: 2, invert: false}
+      "3": {axis: 3, invert: false}
+    buttons:
+      digital_l1: 4
+      digital_l2: 5
+      digital_r1: 6
+      digital_r2: 7
 power:
   drivetrain_watts_max: 55
   total_watts_max: 88

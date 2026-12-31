@@ -15,6 +15,31 @@ Calibration is simulation-only for P0. `sim/config/calibration.yaml` holds initi
 
 `sim/config/calibration.yaml` `match:` holds the session match-rule knobs: `enabled` (off keeps the legacy single-phase `--autonomous` / `--duration-ms` behavior), `autonomous_enabled`, `auton_ms`, `driver_ms`, `infinite_time`, and `heading_offset_deg`. They are host-side rules; `heading_offset_deg` only shifts the reported IMU heading/yaw and does not alter physics. CLI overrides live on `session.py` (`--match`, `--no-autonomous-period`, `--auton-ms`, `--driver-ms`, `--infinite-time`, `--heading-offset-deg`) and `run_sim.ps1` (`-Match`, `-NoAutonPeriod`, `-AutonMs`, `-DriverMs`, `-InfiniteTime`, `-HeadingOffsetDeg`). Each session log record carries its `phase` (`disabled`, `autonomous`, `driver`, `ended`).
 
+## Viewer camera, HUD, and controls
+
+- Viewer camera/HUD defaults live in `sim/config/calibration.yaml` under `view:`
+  (`camera`: `field`, `top`, `robot`, or `free`; `hud`: boolean). CLI overrides:
+  `session.py --camera ... --no-hud` and `run_sim.ps1 -Camera ... -NoHud`.
+  Presets only move the viewer camera; the HUD overlays phase, time, pose,
+  heading, optical hue/proximity, ADI output, and active motor ports without
+  touching physics. Inside the viewer window, keys `1`-`4` select a camera,
+  `C` cycles cameras, and `H` toggles the HUD.
+- Keyboard and optional gamepad mappings live under `controls:` in
+  `calibration.yaml` (or an override YAML passed with `--controls` /
+  `run_sim.ps1 -Controls`). Keyboard actions are `forward`, `backward`, `left`,
+  `right`, `digital_l1`, `digital_l2`, `digital_r1`, `digital_r2` with one or
+  more single-character keys each. The defaults keep WASD and I/J/K/L.
+- Gamepad input is off by default (`controls.gamepad.enabled: false`). Enabling
+  it (`--gamepad` / `run_sim.ps1 -Gamepad`) reads the Windows joystick API when
+  a device is present and degrades to a zero reading when none is attached.
+  `analog` maps channels 0-3 to axis/invert pairs, `buttons` maps the four
+  digital actions to button indices 0-31, and `deadzone` is in [0, 1).
+- `python sim/host/controls.py [override.yaml]` validates a mapping and reports
+  the resolved keyboard actions plus gamepad availability. Mapping and view
+  settings never alter the command-log format or physics; a session test
+  asserts byte-identical autonomous logs with remapped controls and alternate
+  camera/HUD settings.
+
 ## Real-log format
 
 Future logs are JSONL records with monotonic time in milliseconds and fields for wheel encoder ticks, IMU heading, optical hue, controller axes/buttons, and optionally current. The importer compares the same metrics computed from simulator recordings; it never modifies robot code.
