@@ -1,0 +1,62 @@
+﻿{
+    "gate":  "milestone",
+    "pass":  true,
+    "checks":  [
+                   {
+                       "name":  "robot_pin",
+                       "pass":  true,
+                       "exit_code":  0
+                   },
+                   {
+                       "name":  "outside_sim",
+                       "pass":  true,
+                       "exit_code":  0
+                   },
+                   {
+                       "name":  "comment_policy",
+                       "pass":  true,
+                       "exit_code":  0
+                   },
+                   {
+                       "name":  "config_check",
+                       "pass":  true,
+                       "exit_code":  0
+                   },
+                   {
+                       "name":  "build_brain_clean",
+                       "pass":  true,
+                       "exit_code":  0
+                   },
+                   {
+                       "name":  "binary_hash",
+                       "pass":  true,
+                       "exit_code":  0
+                   },
+                   {
+                       "name":  "brain_determinism",
+                       "pass":  true,
+                       "exit_code":  0
+                   },
+                   {
+                       "name":  "background_tasks_exit",
+                       "pass":  true,
+                       "exit_code":  0
+                   },
+                   {
+                       "name":  "unit_tests",
+                       "pass":  true,
+                       "exit_code":  0
+                   }
+               ],
+    "failed_check":  null,
+    "output_tail":  [
+
+                    ],
+    "artifacts":  {
+                      "sim_brain_exe_sha256":  "8ff19407c41b60b691798e77d0b5d16b93611c4ea1ca3fdbe8792f08b1020b7d",
+                      "sim_sched_probe_exe_sha256":  "d10ad07098ae3fac6d25c154a864d77db91fb7844e0db02bb160919dde405888",
+                      "determinism_log":  "sim/.artifacts/runs/auto_run_1.jsonl"
+                  },
+    "recorded_at":  "2026-12-31",
+    "phase":  "P3"
+}

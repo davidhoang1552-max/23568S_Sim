@@ -18,7 +18,7 @@ Last updated: 2026-12-31
 | Real-log compare (`host/compare.py`, `scripts/compare_logs.ps1`) | JSONL import (flat or nested sensors/pose/motors/motor_pos) paired to nearest sim sample within `max_dt_ms`; wrapped differences for heading/yaw/hue; configurable tolerances, non-blocking until verified baseline; non-zero exit on tolerance failure. `test_compare_identical_wrap_and_tolerance_cli`; smoke telemetry-vs-self 30 samples, all metrics PASS, exit 0. | PASS |
 | Camera presets + HUD (`host/view.py`) | `field`/`top`/`robot`/`free` presets apply to `MjvCamera` and render offscreen; HUD shows phase, auton, time, pose, heading, optical hue/proximity, ADI, max mV, active ports. Viewer keys `1`-`4`/`C` switch camera, `H` toggles HUD. Config `view:` in `calibration.yaml`; CLI `--camera`, `--no-hud` / `run_sim.ps1 -Camera`, `-NoHud`. `test_camera_presets_apply_and_render`, `test_hud_lines_overlay_texts_and_viewer_state`. | PASS |
 | Keyboard/gamepad mapping (`host/controls.py`) | `controls:` block in `calibration.yaml` (defaults preserve WASD + I/J/K/L); `--controls` override YAML; `--gamepad` optional Windows joystick reader with deadzone/axis-invert/button mapping and graceful no-device zero reading. `controls.py` CLI validates and reports availability (exit 0, no device). `test_keyboard_mapping_remap_and_validation`, `test_gamepad_mapping_and_reader_graceful`, `test_view_and_controls_settings_do_not_change_physics` (byte-identical autonomous logs). Smoke `run_sim.ps1 -DurationMs 300 -Controls ... -Camera top -NoHud` exit 0, 30 states. | PASS |
-| Gates (2026-12-31, after P3 view/controls) | `sim\scripts\check.ps1 -Gate fast` exit 0 PASS (8 checks); `sim\scripts\check.ps1 -Gate task` exit 0 PASS (9 checks incl. clean build, binary hash `8ff19407c41b60b691798e77d0b5d16b93611c4ea1ca3fdbe8792f08b1020b7d`, determinism 3x5000 ms identical); reports in `sim/.artifacts/gates/fast.json`, `task.json`. Full pytest `sim\.venv\Scripts\python.exe -X utf8 -m pytest sim\tests -q -p no:cacheprovider` -> 50 passed, 0 skipped. | PASS |
+| Gates (2026-12-31, after P3 view/controls) | `sim\scripts\check.ps1 -Gate fast` exit 0 PASS (8 checks); `sim\scripts\check.ps1 -Gate task` exit 0 PASS (9 checks incl. clean build, binary hash `8ff19407c41b60b691798e77d0b5d16b93611c4ea1ca3fdbe8792f08b1020b7d`, determinism 3x5000 ms identical); `sim\scripts\check.ps1 -Gate milestone` exit 0 PASS (9 checks, archived at `sim/gates/p3-milestone.json`, tag `p3-milestone`); reports in `sim/.artifacts/gates/fast.json`, `task.json`, `milestone.json`. Full pytest `sim\.venv\Scripts\python.exe -X utf8 -m pytest sim\tests -q -p no:cacheprovider` -> 50 passed, 0 skipped. | PASS |
 
 ## P2A-1 exit evidence
 
@@ -147,10 +147,11 @@ Incremental build cache: `sim/build/brain/inputs.sha256` hashes all brain source
 - Field Toggle geometry is a stand-in (static boxes in `full_match`; domino-hinged paddle in `fast_dev`); official CAD may replace it.
 - Auton outcomes are physics-quality sensitive: sessions where the robot plows through cups/pins run ~10x slower in wall time than free-driving sessions (contact count), which matters only for interactive use, not determinism.
 
-## Next actions (P2B complete -> P3 optional)
+## Project status and optional follow-ups
 
-1. P2B is closed: exact part counts validated, all eight autons validated on `full_match`, fast + task gates PASS, evidence recorded and committed.
-2. P3 (optional, per PLAN.md): parallel reporting, real-log import/compare, visual polish, gamepad mapping.
-3. Fidelity follow-ups (optional): extract real per-instance placements from the field STEP geometry or the manual layout drawings to replace the assumed `full_match` layout; replace stand-in Toggle/goal geometry with CAD-derived convex meshes; measure real robot masses to replace `assumed` values.
-3. P2B-3: validate all eight autons on `full_match` (start + finish or clean 15 s timeout) once the brain builds; add `run_all_autons.ps1` and `generate_assets.ps1` referenced by AGENTS.md.
-4. Optional fidelity follow-up: extract real per-instance placements from the field STEP geometry (shape-representation chain) or the manual's layout drawings to replace the assumed `full_match` layout; refine Toggle/goal geometry from CAD (convex decomposition) if match-accuracy demands it.
+All PLAN.md phases P0-P3 are complete and the final `milestone` gate passes (archived at `sim/gates/p3-milestone.json`, tagged `p3-milestone`). There is no remaining required work in the plan. Optional fidelity follow-ups if match-accuracy is needed later:
+
+1. Extract real per-instance placements from the field STEP geometry (shape-representation chain) or the manual layout drawings to replace the assumed `full_match` layout.
+2. Replace stand-in Toggle/goal geometry with CAD-derived convex meshes.
+3. Measure real robot masses/dimensions to replace `assumed` values and refresh calibration.
+4. Import verified real run logs to turn compare tolerances into blocking baselines when available.
