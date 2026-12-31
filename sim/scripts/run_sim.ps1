@@ -11,7 +11,8 @@ param(
     [string]$Preset,
     [string]$Auton,
     [int]$DurationMs = 0,
-    [string]$Log
+    [string]$Log,
+    [string]$Telemetry
 )
 
 $ErrorActionPreference = 'Stop'
@@ -35,6 +36,7 @@ if ($PSBoundParameters.ContainsKey('HeadingOffsetDeg')) { $SessionArgs += @('--h
 if ($Preset) { $SessionArgs += @('--preset', $Preset) }
 if ($Auton) { $SessionArgs += @('--auton', $Auton) }
 if ($Log) { $SessionArgs += @('--log', $Log) }
+if ($Telemetry) { $SessionArgs += @('--telemetry', $Telemetry) }
 
 & $Python @SessionArgs
 exit $LASTEXITCODE

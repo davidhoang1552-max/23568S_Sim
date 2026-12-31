@@ -23,6 +23,7 @@ from host.match import (
     MatchRules,
     build_schedule,
 )
+from host.telemetry import make_record
 from host.world import World
 
 NO_WAKE = 0xFFFFFFFF
@@ -127,6 +128,7 @@ def run_session(
     auton: str | None = None,
     view: bool = False,
     match_overrides: dict | None = None,
+    telemetry_path: Path | None = None,
 ) -> dict:
     selected_index = None if auton is None else auton_index(auton)
     if world is None:
@@ -194,6 +196,7 @@ def run_session(
         states = 0
         end_reason = None
         log_file = log_path.open("w", encoding="ascii") if log_path else None
+        telemetry_file = telemetry_path.open("w", encoding="ascii") if telemetry_path else None
         try:
             while True:
                 phase = schedule.phase_at(now_ms)
@@ -260,6 +263,19 @@ def run_session(
                         )
                         + "\n"
                     )
+                if telemetry_file:
+                    record = make_record(
+                        world,
+                        sensors,
+                        seq=state.seq,
+                        t=state.time_ms,
+                        phase=phase,
+                        digital_mask=digital_mask,
+                        analog=analog,
+                        motor_mv=state.motor_mv,
+                        adi_out=state.adi_out,
+                    )
+                    telemetry_file.write(json.dumps(record, separators=(",", ":")) + "\n")
                 if state.flags & protocol.STATE_DONE:
                     end_reason = "done"
                     break
@@ -279,6 +295,8 @@ def run_session(
         finally:
             if log_file:
                 log_file.close()
+            if telemetry_file:
+                telemetry_file.close()
             conn.close()
     finally:
         if viewer is not None:
@@ -311,6 +329,7 @@ def main() -> int:
     parser.add_argument("--duration-ms", type=int, default=None, help="optional cap in ms (default 3000 unless match rules are enabled)")
     parser.add_argument("--keyboard", action="store_true", help="read WASD/IK/JL as controller input")
     parser.add_argument("--log", default=None, help="write per-state command log to this path")
+    parser.add_argument("--telemetry", default=None, help="write per-state pose/sensor telemetry JSONL to this path")
     parser.add_argument("--match", action="store_true", help="use match rules from calibration.yaml (autonomous + driver periods)")
     parser.add_argument("--no-autonomous-period", action="store_true", help="match rule: skip the autonomous period")
     parser.add_argument("--auton-ms", type=int, default=None, help="match rule: autonomous period length")
@@ -321,6 +340,9 @@ def main() -> int:
     log_path = Path(args.log) if args.log else None
     if log_path:
         log_path.parent.mkdir(parents=True, exist_ok=True)
+    telemetry_path = Path(args.telemetry) if args.telemetry else None
+    if telemetry_path:
+        telemetry_path.parent.mkdir(parents=True, exist_ok=True)
     overrides: dict = {}
     if args.match:
         overrides["enabled"] = True
@@ -346,6 +368,7 @@ def main() -> int:
         auton=args.auton,
         view=args.view,
         match_overrides=overrides or None,
+        telemetry_path=telemetry_path,
     )
     print(
         f"session end={summary['end_reason']} states={summary['states']} "

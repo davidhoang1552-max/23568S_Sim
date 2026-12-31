@@ -49,6 +49,18 @@ LIFT_PORTS = (9, 10)
 TOGGLER_PORTS = (2,)
 ALL_PORTS = DRIVE_PORTS + LIFT_PORTS + TOGGLER_PORTS
 
+ROBOT_JOINT_NAMES = (
+    "wheel_l_front",
+    "wheel_l_rear",
+    "wheel_r_front",
+    "wheel_r_rear",
+    "wheel_idle_0",
+    "wheel_idle_1",
+    "lift",
+    "claw",
+    "toggler",
+)
+
 WHEEL_X = {19: 0.15, 15: 0.15, 20: -0.15, 14: -0.15}
 WHEEL_Y = {19: -0.22, 15: 0.22, 20: -0.22, 14: 0.22}
 IDLE_WHEEL_X = (0.0,)
@@ -168,7 +180,12 @@ class World:
                 raise ValueError(f"joint {name!r} missing from MJCF")
             return found
 
-        joint_names = set(PORT_JOINT.values()) | {"claw"} | set(field_build.hinge_joints(self.preset))
+        joint_names = (
+            set(PORT_JOINT.values())
+            | {"claw"}
+            | set(ROBOT_JOINT_NAMES)
+            | set(field_build.hinge_joints(self.preset))
+        )
         self._joint_dof = {
             name: self.model.jnt_dofadr[joint_id(name)]
             for name in sorted(joint_names)
@@ -375,6 +392,40 @@ class World:
             return field_build.NEUTRAL_HUE, 0.1, 0.4, 0
         proximity = int(255.0 * max(0.0, 1.0 - best_distance / OPTICAL_RANGE_M))
         return field_build.RED_HUE, 0.8, 0.3, proximity
+
+    def robot_pose(self) -> dict:
+        pos = self.data.xpos[self._chassis_bid]
+        quat = self.data.qpos[self._chassis_quat]
+        w, x, y, z = (float(v) for v in quat)
+        forward_y = 2.0 * (w * z + x * y)
+        forward_x = 1.0 - 2.0 * (y * y + z * z)
+        yaw_ccw_deg = math.degrees(math.atan2(forward_y, forward_x))
+        return {
+            "x": float(pos[0]),
+            "y": float(pos[1]),
+            "z": float(pos[2]),
+            "yaw_deg": yaw_ccw_deg,
+            "heading_deg": (-yaw_ccw_deg) % 360.0,
+            "chassis": [float(pos[0]), float(pos[1]), float(pos[2]), w, x, y, z],
+        }
+
+    def robot_joints(self) -> dict:
+        return {
+            name: float(self.data.qpos[self._joint_qpos[name]])
+            for name in ROBOT_JOINT_NAMES
+        }
+
+    def apply_robot_state(self, chassis: list[float], joints: dict) -> None:
+        if len(chassis) != 7:
+            raise ValueError("chassis pose must have 7 values (x y z qw qx qy qz)")
+        if len(joints) != len(ROBOT_JOINT_NAMES) or any(name not in joints for name in ROBOT_JOINT_NAMES):
+            raise ValueError("joints must contain every robot joint")
+        self.data.qpos[self._chassis_quat] = chassis[3:7]
+        chassis_qposadr = self._chassis_quat.start - 3
+        self.data.qpos[chassis_qposadr:chassis_qposadr + 3] = chassis[0:3]
+        for name in ROBOT_JOINT_NAMES:
+            self.data.qpos[self._joint_qpos[name]] = float(joints[name])
+        mujoco.mj_forward(self.model, self.data)
 
     def sample_frame(self) -> dict:
         motor_pos = [0.0] * 22

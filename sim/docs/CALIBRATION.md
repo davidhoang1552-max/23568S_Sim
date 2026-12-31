@@ -19,6 +19,29 @@ Calibration is simulation-only for P0. `sim/config/calibration.yaml` holds initi
 
 Future logs are JSONL records with monotonic time in milliseconds and fields for wheel encoder ticks, IMU heading, optical hue, controller axes/buttons, and optionally current. The importer compares the same metrics computed from simulator recordings; it never modifies robot code.
 
+## Telemetry, replay, reporting, and compare
+
+- Recording: `run_sim.ps1 -Telemetry path.telemetry.jsonl` or
+  `session.py --telemetry path.telemetry.jsonl` writes one JSONL record per
+  lock-step state with robot pose, joint angles, sensor values, motor
+  positions/velocities/currents, controller inputs, and the applied command.
+  The legacy `--log` command-log format is unchanged.
+- Replay: `replay_run.ps1 -Telemetry path.telemetry.jsonl [-View] [-Stride N]
+  [-Speed X]` or `python host/telemetry.py path [-view]` applies recorded
+  poses/joints to a fresh `World` without re-running physics. `-View` opens
+  the MuJoCo viewer.
+- Reporting: `report_runs.ps1 [-Path files-or-dirs] [-Pattern glob] [-Workers N]
+  [-Json out.json] [-Markdown out.md]` or `python host/report.py [paths]`
+  summarizes command logs in parallel, keeping sorted input order. Telemetry
+  and real logs are skipped when scanning directories.
+- Real-log compare: `compare_logs.ps1 -Sim path.telemetry.jsonl -Real
+  path.real.jsonl [-HeadingTol deg] [-ProximityTol p] [-HueTol deg] [-PoseTol m]
+  [-EncoderTol ticks] [-MaxDtMs ms] [-Json out.json]` or `python host/compare.py
+  --sim ... --real ...` pairs each real sample with the nearest simulator
+  sample within `max_dt_ms`, uses wrapped differences for heading/yaw/hue, and
+  exits non-zero only when a metric exceeds its tolerance. Tolerances remain
+  non-blocking until a verified real baseline exists (see Rule).
+
 ## Rule
 
 A tolerance may become blocking only after the underlying geometry, mass, and friction values are verified or a real baseline exists. Until then, blocking checks are invariants and event outcomes.
